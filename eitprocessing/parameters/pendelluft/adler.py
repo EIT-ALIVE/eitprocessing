@@ -61,60 +61,64 @@ class PendelluftAdler:
     def apply(
         self,
         eit_data: EITData,
+        breaths: IntervalData | None = None,
+        pixel_breaths: IntervalData | None = None,
         captures: dict | None = None,
     ) -> PendelluftResult:
         """Calculate pendelluft (FRIC) following Adler et al.
 
-        Steps:
-        - Differentiate pixel impedance curves.
-        - Detect breaths using BreathDetection and PixelBreath.
-        - Compute positive and negative tidal impedance variation (TIV).
-        - Calculate breathwise and pixelwise FRIC.
+        Steps: - Differentiate pixel impedance curves. - Detect breaths using BreathDetection and PixelBreath. - Compute
+        positive and negative tidal impedance variation (TIV). - Calculate breathwise and pixelwise FRIC.
 
         Args:
-            eit_data: EITData object to calculate the pendelluft values in
-            captures (dict): Dictionary to store captures for visualization/debugging.
+          eit_data (EITData): data to calculate the pendelluft values in.
+          breaths (IntervalData): optional; pre-determined breaths; if not provided, breaths from pixel_breaths will
+            be used or will be determined using `BreathDetection()`.
+          pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
+            using `PixelBreath()`.
+          captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
-            PendelluftResult: container with output values
+            PendelluftResult: container with output values.
         """
         capture = make_capture(captures)
 
         pixel_impedance = eit_data.pixel_impedance
         summed_impedance = eit_data.get_summed_impedance()
-        frame_shape = pixel_impedance.shape[1:]
 
-        # Differentiate pixel impedance over time
-        pixel_impedance_derivative = np.diff(pixel_impedance, axis=0)
+        # Summed breaths
+        if breaths is None and pixel_breaths is None:
+            bd = breath_detection.BreathDetection()
+            summed_breaths = bd.find_breaths(summed_impedance)
+        elif breaths is None and pixel_breaths is not None:
+            summed_breaths = pixel_breaths.intervals
+        else:
+            if pixel_breaths is not None and (lb := len(breaths)) != (lpb := len(pixel_breaths)):
+                msg = f"The number of breaths ({lb}) and number of pixel breaths ({lpb}) do not match."
+                raise ValueError(msg)
+            summed_breaths = breaths
+        summed_breath_values = summed_breaths.values or []
 
-        bd = breath_detection.BreathDetection()
-        breaths = bd.find_breaths(summed_impedance)
-        breath_values = breaths.values or []
+        # Pixel breaths
+        if pixel_breaths is None:
+            pb = PixelBreath(phase_correction_mode="phase shift")
+            pixel_breaths = pb.find_pixel_breaths(
+                eit_data,
+                summed_impedance,
+                result_label="pixel_breaths_adler",
+            )
 
-        start_times = [b.start_time for b in breath_values]
-        start_global_inspiration_indices = np.searchsorted(eit_data.time, start_times)
-        middle_times = [b.middle_time for b in breath_values]
-        end_times = [b.end_time for b in breath_values]
+        summed_start_indices = np.searchsorted(eit_data.time, [b.start_time for b in summed_breath_values])
 
-        # Detect pixelwise breath timings
-        pb = PixelBreath(phase_correction_mode="phase shift")
-        pixel_breaths = pb.find_pixel_breaths(
-            eit_data,
-            summed_impedance,
-            result_label="pixel_breaths_adler",
+        pixel_start_indices, pixel_middle_indices = _pixel_breath_indices(pixel_breaths.values, eit_data.time)
+
+        t_start_indices = _breathwise_start_indices(
+            pixel_start_indices,
+            summed_start_indices,
+            percentile=self.early_pendelluft_percentile,
         )
-        values = np.asarray(pixel_breaths.values, dtype=object)
 
-        # Split start / middle indices
-        pixel_start_indices, pixel_middle_indices = self._pixel_breath_indices(values, eit_data.time)
-
-        # Logic for tstart shift if pixel decreases before global start.
-        t_start_indices = self._breathwise_start_indices(
-            pixel_start_indices, start_global_inspiration_indices, percentile=early_pendelluft_percentile
-        )
-
-        # Save invalid masks before int conversion: astype(int) turns NaN into garbage
-        # (typically INT64_MIN), which would silently overflow on subtraction.
+        # Save invalid masks before int conversion
         t_start_invalid = np.isnan(t_start_indices[1:-1])  # (num_breaths,)
         pixel_middle_invalid = np.isnan(pixel_middle_indices[1:-1])  # (num_breaths, rows, cols)
 
@@ -125,14 +129,16 @@ class PendelluftAdler:
 
         valid_pixel_mask = ~np.isnan(pixel_impedance).all(axis=0)  # (rows, cols)
 
-        tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath = self._compute_tiv(
+        pixel_impedance_derivative = np.diff(pixel_impedance, axis=0)
+
+        tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath = _compute_tiv(
             pixel_impedance_derivative,
             t_start_indices,
             pixel_middle_indices,
             t_start_invalid,
             pixel_middle_invalid,
             valid_pixel_mask,
-            frame_shape,
+            pixel_impedance.shape[1:],
         )
 
         # Calculate FRIC_n per breath: TIV_negative_n / (TIV_positive_n + TIV_negative_n)
