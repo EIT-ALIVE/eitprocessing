@@ -44,17 +44,6 @@ class PendelluftAdler:
 
     Args:
       - early_pendelluft_percentile (float): the percentage of pixels that have started inflation at t_start
-
-    Returns:
-      PendelluftResult, containing:
-        - breath_maps: a map of the pendelluft value per pixel for each breath
-        - mean_map: a map of the mean pendelluft value per pixel over all breahts
-        - breath_values: the total pendelluft value for each breaths
-        - mean_value: the mean total pendelluft value over all breaths
-
-    Raises:
-      - ValueError: if the resulting mean pendelluft value is outside the range (0, 0.5), which is outside of the
-        range of possible values; this indicates a problem with the input data or the algorithm itself.
     """
 
     early_pendelluft_percentile: float = DEFAULT_EARLY_PENDELLUFT_PERCENTILE
@@ -68,19 +57,24 @@ class PendelluftAdler:
     ) -> PendelluftResult:
         """Calculate pendelluft (FRIC) following Adler et al.
 
-        Steps: - Differentiate pixel impedance curves. - Detect breaths using BreathDetection and PixelBreath. - Compute
-        positive and negative tidal impedance variation (TIV). - Calculate breathwise and pixelwise FRIC.
-
         Args:
-          eit_data (EITData): data to calculate the pendelluft values in.
-          breaths (IntervalData): optional; pre-determined breaths; if not provided, breaths from pixel_breaths will
+          eit_data (EITData): data to calculate the pendelluft values in. breaths (IntervalData): optional;
+          pre-determined breaths; if not provided, breaths from pixel_breaths will
             be used or will be determined using `BreathDetection()`.
           pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
             using `PixelBreath()`.
           captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
-            PendelluftResult: container with output values.
+          PendelluftResult, containing:
+            - breath_maps: a map of the pendelluft value per pixel for each breath
+            - mean_map: a map of the mean pendelluft value per pixel over all breahts
+            - breath_values: the total pendelluft value for each breaths
+            - mean_value: the mean total pendelluft value over all breaths
+
+        Raises:
+          - ValueError: if the resulting mean pendelluft value is outside the range (0, 0.5), which is outside of the
+            range of possible values; this indicates a problem with the input data or the algorithm itself.
         """
         capture = make_capture(captures)
 
