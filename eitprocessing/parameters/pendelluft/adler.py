@@ -1,16 +1,17 @@
-import warnings
+from dataclasses import dataclass
 
 import numpy as np
 
 from eitprocessing.datahandling.breath import Breath
 from eitprocessing.datahandling.eitdata import EITData
+from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.datahandling.pixelmap import PendelluftMap
 from eitprocessing.features import breath_detection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
 from eitprocessing.utils import make_capture
 
-MIN_MEAN_PENDELLUFT_VALUE = 0
+MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MAX_MEAN_PENDELLUFT_VALUE = 0.5
 DEFAULT_EARLY_PENDELLUFT_PERCENTILE = 5.0
 
@@ -160,7 +161,7 @@ class PendelluftAdler:
 
         # Store captures for visualization/debugging
         capture("filtered_global", summed_impedance)
-        capture("start_global_inspiration_indices", start_global_inspiration_indices)
+        capture("start_global_inspiration_indices", summed_start_indices)
         capture("eit_data", eit_data)
         capture("pixel_impedance_derivative", pixel_impedance_derivative)
         capture("quarter_index", len(summed_impedance.time) // 4)
@@ -181,123 +182,120 @@ class PendelluftAdler:
             breath_maps=tuple(PendelluftMap(m) for m in fric_per_pixel_per_breath),
         )
 
-    def _pixel_breath_indices(
-        self,
-        values: np.ndarray,
-        time: np.ndarray,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Extract per-pixel breath start and middle (end-of-inspiration) frame indices.
 
-        Args:
-            values (np.ndarray): (n_breaths, rows, cols) object array of Breath objects.
-            time (np.ndarray): 1D time array for the regional signal.
+def _pixel_breath_indices(
+    values: np.ndarray,
+    time: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Extract per-pixel breath start and middle (end-of-inspiration) frame indices.
 
-        Returns:
-            tuple: (start_indices, middle_indices), each (n_breaths, rows, cols) float,
-                NaN where no valid Breath object was found.
-        """
-        # Flatten to 1D so we can use a list comprehension instead of ndenumerate.
-        # ndenumerate yields (multi-index, value) pairs and requires indexed assignment
-        # into a 4D array — list comprehension over the flat array is noticeably faster
-        # for typical sizes (~20 breaths × 32 × 32 pixels = ~20 000 iterations).
-        flat = values.ravel()
-        start_times = np.array(
-            [b.start_time if isinstance(b, Breath) else np.nan for b in flat],
-            dtype=float,
-        ).reshape(values.shape)
-        middle_times = np.array(
-            [b.middle_time if isinstance(b, Breath) else np.nan for b in flat],
-            dtype=float,
-        ).reshape(values.shape)
+    Args:
+        values (np.ndarray): (n_breaths, rows, cols) object array of Breath objects.
+        time (np.ndarray): 1D time array for the regional signal.
 
-        start_indices = np.searchsorted(time, start_times).astype(float)
-        middle_indices = np.searchsorted(time, middle_times).astype(float)
-        start_indices[np.isnan(start_times)] = np.nan
-        middle_indices[np.isnan(middle_times)] = np.nan
+    Returns:
+        tuple: (start_indices, middle_indices), each (n_breaths, rows, cols) float,
+            NaN where no valid Breath object was found.
+    """
+    values = np.asarray(values, dtype=object)
+    flat = values.ravel()
+    start_times = np.array(
+        [b.start_time if isinstance(b, Breath) else np.nan for b in flat],
+        dtype=float,
+    ).reshape(values.shape)
+    middle_times = np.array(
+        [b.middle_time if isinstance(b, Breath) else np.nan for b in flat],
+        dtype=float,
+    ).reshape(values.shape)
 
-        return start_indices, middle_indices
+    start_indices = np.searchsorted(time, start_times).astype(float)
+    middle_indices = np.searchsorted(time, middle_times).astype(float)
+    start_indices[np.isnan(start_times)] = np.nan
+    middle_indices[np.isnan(middle_times)] = np.nan
 
-    def _compute_tiv(
-        self,
-        derivative: np.ndarray,
-        t_start_indices: np.ndarray,
-        pixel_middle_indices: np.ndarray,
-        t_start_invalid: np.ndarray,
-        pixel_middle_invalid: np.ndarray,
-        valid_pixel_mask: np.ndarray,
-        frame_shape: tuple,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Compute per-pixel per-breath positive and negative TIV via cumulative sums.
+    return start_indices, middle_indices
 
-        Precomputes cumulative sums of the positive and negative derivative components
-        once over the full time axis; each breath is then two O(rows×cols) indexed
-        lookups rather than a boolean window mask (~50–150 MB per breath).
 
-        Args:
-            derivative (np.ndarray): (T-1, rows, cols) frame-to-frame impedance differences.
-            t_start_indices (np.ndarray): (num_breaths,) per-breath start frame indices.
-            pixel_middle_indices (np.ndarray): (num_breaths, rows, cols) per-pixel end indices.
-            t_start_invalid (np.ndarray): (num_breaths,) boolean mask for invalid start indices.
-            pixel_middle_invalid (np.ndarray): (num_breaths, rows, cols) mask for invalid end indices.
-            valid_pixel_mask (np.ndarray): (rows, cols) True for pixels that are not all-NaN.
-            frame_shape (tuple): (rows, cols).
+def _compute_tiv(
+    derivative: np.ndarray,
+    t_start_indices: np.ndarray,
+    pixel_middle_indices: np.ndarray,
+    t_start_invalid: np.ndarray,
+    pixel_middle_invalid: np.ndarray,
+    valid_pixel_mask: np.ndarray,
+    frame_shape: tuple,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute per-pixel per-breath positive and negative TIV via cumulative sums.
 
-        Returns:
-            tuple: (tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath),
-                each (num_breaths, rows, cols), NaN for invalid entries.
-        """
-        # Prepend a zero-row so index t maps to "sum of first t elements" (exclusive end).
-        zero = np.zeros((1, *frame_shape))
-        pos_cumsum = np.concatenate([zero, np.cumsum(np.where(derivative > 0, derivative, 0.0), axis=0)], axis=0)
-        neg_cumsum = np.concatenate([zero, np.cumsum(np.where(derivative < 0, -derivative, 0.0), axis=0)], axis=0)
+    Precomputes cumulative sums of the positive and negative derivative components
+    once over the full time axis; each breath is then two O(rows×cols) indexed
+    lookups rather than a boolean window mask (~50–150 MB per breath).
 
-        num_breaths = len(t_start_indices)
-        row_idx, col_idx = np.mgrid[0 : frame_shape[0], 0 : frame_shape[1]]  # (rows, cols) for fancy indexing
-        n_frames = pos_cumsum.shape[0]
+    Args:
+        derivative (np.ndarray): (T-1, rows, cols) frame-to-frame impedance differences.
+        t_start_indices (np.ndarray): (num_breaths,) per-breath start frame indices.
+        pixel_middle_indices (np.ndarray): (num_breaths, rows, cols) per-pixel end indices.
+        t_start_invalid (np.ndarray): (num_breaths,) boolean mask for invalid start indices.
+        pixel_middle_invalid (np.ndarray): (num_breaths, rows, cols) mask for invalid end indices.
+        valid_pixel_mask (np.ndarray): (rows, cols) True for pixels that are not all-NaN.
+        frame_shape (tuple): (rows, cols).
 
-        tiv_pos_per_pixel_per_breath = np.full((num_breaths, *frame_shape), np.nan)
-        tiv_neg_per_pixel_per_breath = np.full((num_breaths, *frame_shape), np.nan)
+    Returns:
+        tuple: (tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath),
+            each (num_breaths, rows, cols), NaN for invalid entries.
+    """
+    # Prepend a zero-row so index t maps to "sum of first t elements" (exclusive end).
+    zero = np.zeros((1, *frame_shape))
+    pos_cumsum = np.concatenate([zero, np.cumsum(np.where(derivative > 0, derivative, 0.0), axis=0)], axis=0)
+    neg_cumsum = np.concatenate([zero, np.cumsum(np.where(derivative < 0, -derivative, 0.0), axis=0)], axis=0)
 
-        for b_idx, t_start in enumerate(t_start_indices):
-            if t_start_invalid[b_idx]:
-                continue
+    num_breaths = len(t_start_indices)
+    row_idx, col_idx = np.mgrid[0 : frame_shape[0], 0 : frame_shape[1]]  # (rows, cols) for fancy indexing
+    n_frames = pos_cumsum.shape[0]
 
-            t_end_2d = pixel_middle_indices[b_idx]  # (rows, cols)
-            invalid = pixel_middle_invalid[b_idx] | (t_end_2d <= t_start)  # (rows, cols)
-            t_end_clamped = np.clip(np.where(invalid, t_start, t_end_2d), 0, n_frames - 1)
+    tiv_pos_per_pixel_per_breath = np.full((num_breaths, *frame_shape), np.nan)
+    tiv_neg_per_pixel_per_breath = np.full((num_breaths, *frame_shape), np.nan)
 
-            pos_sum = pos_cumsum[t_end_clamped, row_idx, col_idx] - pos_cumsum[t_start, row_idx, col_idx]
-            neg_sum = neg_cumsum[t_end_clamped, row_idx, col_idx] - neg_cumsum[t_start, row_idx, col_idx]
+    for b_idx, t_start in enumerate(t_start_indices):
+        if t_start_invalid[b_idx]:
+            continue
 
-            has_window = valid_pixel_mask & ~invalid & (t_end_2d > t_start)
-            tiv_pos_per_pixel_per_breath[b_idx] = np.where(has_window, pos_sum, np.nan)
-            tiv_neg_per_pixel_per_breath[b_idx] = np.where(has_window, neg_sum, np.nan)
+        t_end_2d = pixel_middle_indices[b_idx]  # (rows, cols)
+        invalid = pixel_middle_invalid[b_idx] | (t_end_2d <= t_start)  # (rows, cols)
+        t_end_clamped = np.clip(np.where(invalid, t_start, t_end_2d), 0, n_frames - 1)
 
-        return tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath
+        pos_sum = pos_cumsum[t_end_clamped, row_idx, col_idx] - pos_cumsum[t_start, row_idx, col_idx]
+        neg_sum = neg_cumsum[t_end_clamped, row_idx, col_idx] - neg_cumsum[t_start, row_idx, col_idx]
 
-    def _breathwise_start_indices(
-        self,
-        pixel_start_indices: np.ndarray,
-        start_global_inspiration_indices: np.ndarray,
-        percentile: float = 5.0,
-    ) -> np.ndarray:
-        """Compute per-breath start index from the earliest-starting fraction of pixels.
+        has_window = valid_pixel_mask & ~invalid & (t_end_2d > t_start)
+        tiv_pos_per_pixel_per_breath[b_idx] = np.where(has_window, pos_sum, np.nan)
+        tiv_neg_per_pixel_per_breath[b_idx] = np.where(has_window, neg_sum, np.nan)
 
-        Takes the given percentile of per-pixel start indices across the frame, then
-        clips to the global inspiration start so t_start never exceeds the global onset.
+    return tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath
 
-        Args:
-            pixel_start_indices (np.ndarray): (n_breaths, rows, cols) pixel start indices.
-            start_global_inspiration_indices (np.ndarray): (n_breaths,) global start indices.
-            percentile (float): Percentile of pixel start indices to use (0–100). Default = 5.0.
 
-        Returns:
-            np.ndarray: (n_breaths,) per-breath start indices (float, NaN if no active pixels).
-        """
-        start_indices = np.nanpercentile(
-            pixel_start_indices,
-            percentile,
-            axis=(1, 2),
-            method="higher",
-        )
-        return np.clip(start_indices, None, start_global_inspiration_indices)
+def _breathwise_start_indices(
+    pixel_start_indices: np.ndarray,
+    start_global_inspiration_indices: np.ndarray,
+    percentile: float = 5.0,
+) -> np.ndarray:
+    """Compute per-breath start index from the earliest-starting fraction of pixels.
+
+    Takes the given percentile of per-pixel start indices across the frame, then
+    clips to the global inspiration start so t_start never exceeds the global onset.
+
+    Args:
+        pixel_start_indices (np.ndarray): (n_breaths, rows, cols) pixel start indices.
+        start_global_inspiration_indices (np.ndarray): (n_breaths,) global start indices.
+        percentile (float): Percentile of pixel start indices to use (0–100). Default = 5.0.
+
+    Returns:
+        np.ndarray: (n_breaths,) per-breath start indices (float, NaN if no active pixels).
+    """
+    start_indices = np.nanpercentile(
+        pixel_start_indices,
+        percentile,
+        axis=(1, 2),
+        method="higher",
+    )
+    return np.clip(start_indices, None, start_global_inspiration_indices)
