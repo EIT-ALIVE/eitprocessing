@@ -46,8 +46,8 @@ class PendelluftMenga:
         """Calculate the pendelluft following Menga et al.
 
         Args:
-          eit_data (EITData): data to calculate the pendelluft values in. breaths (IntervalData): optional;
-          pre-determined breaths; if not provided, breaths from pixel_breaths will
+          eit_data (EITData): data to calculate the pendelluft values in.
+          breaths (IntervalData): optional; pre-determined breaths; if not provided, breaths from pixel_breaths will
             be used or will be determined using `BreathDetection()`.
           pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
             using `PixelBreath()`.

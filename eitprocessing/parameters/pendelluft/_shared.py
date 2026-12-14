@@ -10,7 +10,7 @@ class PendelluftResult:
 
     - `mean_map`: PendelluftMap object with the mean pixel pendelluft values over all breaths
     - `mean_value`: mean total pendelluft value over all breaths
-    - `breath_maps`: IntervalData with per-breath pixel pendelluft values
+    - `breath_maps`: per-breath pendelluft maps
     - `breath_values`: per-breath total pendelluft value
     """
 
