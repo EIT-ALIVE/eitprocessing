@@ -24,10 +24,16 @@ class PendelluftCoppadoro:
     In short, the algorithm takes these steps:
 
     - find `T_0` as the minimum at the start of each breath;
-    - for each pixel, find the minimum between two breath peaks as the pixel minimum;
-    - per pixel, calculate the difference between the pixel minimum and the value at `T_0`;
-    - for per-pixel pendelluft values, find whether the pixel minimum falls before (early) or after (late) `T_0`;
-    - the total pendelluft value for each breath is the sum of the per-pixel differences, divided by the breath's TIV.
+    - calculate the total pendelluft:
+      - divide the lung into four layers;
+      - for each layer, find the minimum between two breath peaks as the layer minimum;
+      - per layer, calculate the difference in impedance between the layer minimum and the value at `T_0`;
+      - the total pendelluft value for each breath is the sum of the per-layer differences, divided by the breath's TIV.
+    - calculate the pendelluft per pixel:
+      - for each pixel, find the minimum between two breath peaks as the pixel minimum;
+      - for per-pixel pendelluft values, find whether the pixel minimum falls before (early) or after (late) `T_0`;
+      - per pixel, calculate the difference between the pixel minimum and the value at `T_0`;
+      - divide the per-pixel difference by the breath's TIV.
 
     """
 
