@@ -76,9 +76,12 @@ nav:
         - PixelMaskCollection: api/roi/pixelmaskcollection.md
         - TIV and amplitude lung space: api/roi/tivlungspace.md
         - Watershed lung space: api/roi/watershed.md
-      - api/parameters.md
-      - api/categories.md
-      - api/mixins.md
+      - Parameters:
+        - Pendelluft: api/parameters/pendelluft.md
+        - api/parameters.md
+      - Other:
+        - api/categories.md
+        - api/mixins.md
       - Plotting:
         - Rate Detection: api/plotting/rate_detection.md
         - PixelMap: api/plotting/pixelmap.md
