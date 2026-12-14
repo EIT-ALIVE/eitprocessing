@@ -1,11 +1,6 @@
-from dataclasses import dataclass
+"""This is docs."""
 
-from eitprocessing.datahandling.pixelmap import PendelluftMap
+from eitprocessing.parameters.pendelluft._shared import PendelluftResult
+from eitprocessing.parameters.pendelluft.adler import PendelluftAdler
 
-
-@dataclass(frozen=True, kw_only=True)
-class PendelluftResult:
-    mean_map: PendelluftMap
-    mean_value: float
-    breath_maps: tuple[PendelluftMap, ...]
-    breath_values: tuple[float, ...]
+__all__ = ["PendelluftAdler", "PendelluftResult"]
