@@ -14,6 +14,7 @@ from eitprocessing.utils import make_capture
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MAX_MEAN_PENDELLUFT_VALUE = 1.0
+MIN_NUMBER_OF_BREATHS = 3
 
 
 @dataclass(frozen=True)
@@ -23,8 +24,9 @@ class PendelluftMenga:
     Implements an adaptation of the pendelluft calculation method described in Menga et al.:
     https://doi.org/10.1164/rccm.202204-0629OC.
 
-    In comparison to the originally described algorithm, this implementation is written for multiple consecutive
-    breaths, compared to the single-breath algorithm described by Menga et al.
+    In comparison to the originally described algorithm, this implementation calculates pendelluft for multiple
+    consecutive breaths and averages the results, whereas Menga et al. first average multiple breaths into a single
+    breath, and calculate pendelluft for that breath.
 
     In short, the algorithm takes these steps:
 
@@ -33,6 +35,8 @@ class PendelluftMenga:
       - for each breath and pixel, calculate the pendelluft value as the difference between the amplitude and TIV
         divided by the sum of all pixel amplitudes;
       - calculate the total pendelluft value per breath as the sum of all pixel values.
+
+    Pixel breaths can't be determined for the first and last breath, so these are left out of the results.
 
     """
 
@@ -47,27 +51,37 @@ class PendelluftMenga:
 
         Args:
           eit_data (EITData): data to calculate the pendelluft values in.
-          breaths (IntervalData): optional; pre-determined breaths; if not provided, breaths from pixel_breaths will
-            be used or will be determined using `BreathDetection()`.
-          pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
-            using `PixelBreath()`.
+          breaths (IntervalData): not implemented; breaths are always determined using `BreathDetection()`.
+          pixel_breaths (IntervalData): not implemented; pixel breaths are always determined using `PixelBreath()`.
           captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
           PendelluftResult object.
 
         Raises:
+          NotImplementedError: if `breaths` or `pixel_breaths` is provided.
+          ValueError: if there are fewer than 3 breaths.
           ValueError: if the resulting mean pendelluft value is outside the range (0.0, 1.0), which is outside of the
             range of possible values; this indicates a problem with the input data or the algorithm itself.
 
         """
         capture = make_capture(captures)
 
+        if breaths is not None:
+            msg = "Providing your own breaths is currently not implemented for this algorithm."
+            raise NotImplementedError(msg)
+
         if pixel_breaths is not None:
             msg = "Providing your own pixel breaths is currently not implemented for this algorithm."
             raise NotImplementedError(msg)
 
         summed_impedance = eit_data.get_summed_impedance()
+
+        # Determine global breath timings for timing reference
+        breaths = BreathDetection().find_breaths(summed_impedance)
+        if len(breaths) < MIN_NUMBER_OF_BREATHS:
+            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
+            raise ValueError(msg)
 
         tiv_i_n = TIV().compute_pixel_parameter(
             eit_data,
@@ -94,11 +108,6 @@ class PendelluftMenga:
         )
 
         amplitude_i_n = amplitude_i_n.values
-
-        # Determine global breath timings for timing reference
-        if breaths is None:
-            bd = BreathDetection()
-            breaths = bd.find_breaths(summed_impedance)
 
         # Calculate pendelluft = (sum(pixel_amplitude - pixel_tiv) / sum(pixel_amplitude)) for every breath
         pendelluft_n = np.full(len(amplitude_i_n), np.nan)
