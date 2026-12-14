@@ -683,7 +683,7 @@ class SignedPendelluftMap(PixelMap):
     """Pixel map representing pendelluft values as signed values.
 
     Values represent pendelluft severity. Negative values indicate pixels that have early inflation (before the global
-    inflation starts), while negative values indicate pixels that have late inflation (after the global inflation
+    inflation starts), while positive values indicate pixels that have late inflation (after the global inflation
     starts).
     """
 
