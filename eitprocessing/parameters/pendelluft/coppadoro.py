@@ -94,12 +94,12 @@ class PendelluftCoppadoro:
                 values=pendelluft_values,
             ),
             breath_maps=IntervalData(
-                label="pendelluft_coppadoro_values",
+                label="pendelluft_coppadoro_maps",
                 name="Pendelluft maps as determined by PendelluftCoppadoro",
                 unit="",
                 category="pendelluft",
                 intervals=valid_breaths.intervals,
-                values=pixelwise_ric,
+                values=maps,
             ),
             mean_map=mean_map,
         )
@@ -127,7 +127,9 @@ def _compute_reverse_impedance_change(
     return reverse_impedance_change, breaths[1:]
 
 
-def _pixelwise_reverse_impedance_change(breaths, eit_data):
+def _pixelwise_reverse_impedance_change(
+    breaths: IntervalData, eit_data: EITData
+) -> tuple[list[npt.NDArray, IntervalData]]:
     time = eit_data.time
     pixel_impedance = eit_data.pixel_impedance
 
