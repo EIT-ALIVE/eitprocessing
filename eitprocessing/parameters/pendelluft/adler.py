@@ -15,6 +15,7 @@ from eitprocessing.utils import make_capture
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MAX_MEAN_PENDELLUFT_VALUE = 0.5
 DEFAULT_EARLY_PENDELLUFT_PERCENTILE = 5.0
+MIN_NUMBER_OF_BREATHS = 3
 
 
 @dataclass(frozen=True)
@@ -27,8 +28,8 @@ class PendelluftAdler:
     In comparison to the originally described algorithm, this implementation differs in the way that the start of
     inspiration (t_start) is determined. Adler et al. describe t_start should be moved to 'an earlier point to precede
     all pendelluft-related ∆Z based on pixel waveforms'. To prevent outliers or badly filtered pixels from moving
-    t_start too far forward, this implementation determines t_start as the time at which the first n percent (default:
-    5%) of pixels have started inflation. This value is set by `early_pendelluft_percentile`.
+    t_start to a much too early point, this implementation determines t_start as the time at which the first n percent
+    (default: 5%) of pixels have started inflation. This value is set by `early_pendelluft_percentile`.
 
     In short, the algorithm takes these steps:
 
@@ -44,8 +45,14 @@ class PendelluftAdler:
       - calculate the total pendelluft value as the ratio between the summed decrease in impedance and the summed total
         change in impedance during inspiration.
 
+    Pixel breaths can't be determined for the first and last breath, so these are left out of the results.
+
+    The mean pendelluft map is not the mean of the pendelluft maps per breath. Instead, the decrease and increase of
+    impedance are averaged over all breaths, after which the ratio is calculated. Because pendelluft is a ratio, the
+    pixel values do not add up to the total pendelluft value.
+
     Args:
-      - early_pendelluft_percentile (float): the percentage of pixels that have started inflation at t_start
+      early_pendelluft_percentile (float): the percentage of pixels that have started inflation at t_start
     """
 
     early_pendelluft_percentile: float = DEFAULT_EARLY_PENDELLUFT_PERCENTILE
@@ -62,7 +69,7 @@ class PendelluftAdler:
         Args:
           eit_data (EITData): data to calculate the pendelluft values in.
           breaths (IntervalData): optional; pre-determined breaths; if not provided, breaths from pixel_breaths will
-            be used or will be determined using `BreathDetection()`.
+            be used or will be determined using `BreathDetection()`. The breaths should match the pixel breaths.
           pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
             using `PixelBreath()`.
           captures (dict): Dictionary to store captures for visualization/debugging.
@@ -71,7 +78,9 @@ class PendelluftAdler:
           PendelluftResult object.
 
         Raises:
-          - ValueError: if the resulting mean pendelluft value is outside the range (0, 0.5), which is outside of the
+          ValueError: if the number of breaths and pixel breaths do not match.
+          ValueError: if there are fewer than 3 breaths.
+          ValueError: if the resulting mean pendelluft value is outside the range (0.0, 0.5), which is outside of the
             range of possible values; this indicates a problem with the input data or the algorithm itself.
         """
         capture = make_capture(captures)
@@ -84,13 +93,13 @@ class PendelluftAdler:
             bd = breath_detection.BreathDetection()
             summed_breaths = bd.find_breaths(summed_impedance)
         elif breaths is None and pixel_breaths is not None:
-            summed_breaths = pixel_breaths.intervals
+            summed_breaths = pixel_breaths
         else:
-            if pixel_breaths is not None and (lb := len(breaths)) != (lpb := len(pixel_breaths)):
-                msg = f"The number of breaths ({lb}) and number of pixel breaths ({lpb}) do not match."
-                raise ValueError(msg)
             summed_breaths = breaths
-        summed_breath_values = summed_breaths.values or []
+
+        if len(summed_breaths) < MIN_NUMBER_OF_BREATHS:
+            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
+            raise ValueError(msg)
 
         # Pixel breaths
         if pixel_breaths is None:
@@ -101,7 +110,11 @@ class PendelluftAdler:
                 result_label="pixel_breaths_adler",
             )
 
-        summed_start_indices = np.searchsorted(eit_data.time, [b.start_time for b in summed_breath_values])
+        if (lb := len(summed_breaths)) != (lpb := len(pixel_breaths)):
+            msg = f"The number of breaths ({lb}) and number of pixel breaths ({lpb}) do not match."
+            raise ValueError(msg)
+
+        summed_start_indices = np.searchsorted(eit_data.time, [i.start_time for i in summed_breaths.intervals])
 
         pixel_start_indices, pixel_middle_indices = _pixel_breath_indices(pixel_breaths.values, eit_data.time)
 
@@ -164,7 +177,7 @@ class PendelluftAdler:
         _check_output(pendelluft_mean)
 
         return PendelluftResult(
-            mean_value=np.nanmean(fric_per_breath),
+            mean_value=pendelluft_mean,
             breath_values=IntervalData(
                 label="pendelluft_adler_values",
                 name="Pendelluft values as determined by PendelluftAdler",
@@ -230,8 +243,8 @@ def _compute_tiv(
     """Compute per-pixel per-breath positive and negative TIV via cumulative sums.
 
     Precomputes cumulative sums of the positive and negative derivative components
-    once over the full time axis; each breath is then two O(rows×cols) indexed
-    lookups rather than a boolean window mask (~50–150 MB per breath).
+    once over the full time axis; each breath is then two O(rows x cols) indexed
+    lookups rather than a boolean window mask (~50-150 MB per breath).
 
     Args:
         derivative (np.ndarray): (T-1, rows, cols) frame-to-frame impedance differences.
@@ -289,7 +302,7 @@ def _breathwise_start_indices(
     Args:
         pixel_start_indices (np.ndarray): (n_breaths, rows, cols) pixel start indices.
         start_global_inspiration_indices (np.ndarray): (n_breaths,) global start indices.
-        percentile (float): Percentile of pixel start indices to use (0–100). Default = 5.0.
+        percentile (float): Percentile of pixel start indices to use (0-100). Default = 5.0.
 
     Returns:
         np.ndarray: (n_breaths,) per-breath start indices (float, NaN if no active pixels).
