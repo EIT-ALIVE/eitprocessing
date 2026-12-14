@@ -12,6 +12,7 @@ from eitprocessing.parameters.pendelluft import adler, menga
 from eitprocessing.parameters.pendelluft._shared import PendelluftResult
 from eitprocessing.parameters.pendelluft.adler import PendelluftAdler
 from eitprocessing.parameters.pendelluft.menga import PendelluftMenga
+from eitprocessing.parameters.pendelluft.sang import PendelluftSang
 
 MINUTE: Final = 60
 
@@ -73,6 +74,16 @@ def test_adler(simple_signal: EITData):
 
 def test_menga(simple_signal: EITData):
     pd_menga = PendelluftMenga().apply(simple_signal)
+    v_ = pd_menga.mean_map.values
+    assert np.all(np.diff(v_[0,]) <= 0)
+    assert np.all(np.diff(v_[1,]) >= 0)
+    assert v_[0, 0] > v_[1, 0]
+    assert v_[0, 2] < v_[1, 2]
+    _test_result_consistency(pd_menga, simple_signal.pixel_impedance.shape[1:])
+
+
+def test_sang(simple_signal: EITData):
+    pd_menga = PendelluftSang().apply(simple_signal)
     v_ = pd_menga.mean_map.values
     assert np.all(np.diff(v_[0,]) <= 0)
     assert np.all(np.diff(v_[1,]) >= 0)

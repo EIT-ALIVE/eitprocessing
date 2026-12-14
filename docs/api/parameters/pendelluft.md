@@ -3,4 +3,5 @@
         members:
         - PendelluftAdler
         - PendelluftMenga
+        - PendelluftSang
         - PendelluftResult
