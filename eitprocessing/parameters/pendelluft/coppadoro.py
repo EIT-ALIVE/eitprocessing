@@ -1,24 +1,17 @@
 import itertools
-import sys
-from collections import defaultdict
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
+from numpy import typing as npt
 
 from eitprocessing.datahandling.continuousdata import ContinuousData
 from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
-from eitprocessing.datahandling.pixelmap import PendelluftMap, SignedPendelluftMap
+from eitprocessing.datahandling.pixelmap import SignedPendelluftMap
 from eitprocessing.features.breath_detection import BreathDetection
-from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 from eitprocessing.roi import get_geometric_mask
-from eitprocessing.utils import make_capture
-
-MIN_MEAN_PENDELLUFT_VALUE = 0.0
-MAX_MEAN_PENDELLUFT_VALUE = 1.0
 
 
 @dataclass(frozen=True)
@@ -41,27 +34,23 @@ class PendelluftCoppadoro:
     def apply(
         self,
         eit_data: EITData,
-        breaths: IntervalData | None = None,
-        captures: dict | None = None,
     ) -> PendelluftResult:
         """Calculate the pendelluft following Coppadoro et al.
 
         Args:
           eit_data (EITData): data to calculate the pendelluft values in.
-          breaths (IntervalData): optional; pre-determined breaths; if not provided, breaths from pixel_breaths will
-            be used or will be determined using `BreathDetection()`.
           captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
           PendelluftResult object.
 
         """
-        capture = make_capture(captures)
-
         summed_impedance = eit_data.get_summed_impedance()
 
-        if breaths is None:
-            breaths = BreathDetection().find_breaths(summed_impedance)
+        breaths = BreathDetection().find_breaths(summed_impedance)
+        if len(breaths) < 2:
+            msg = "Cannot not calculate pendelluft with fewer than 2 breaths."
+            raise ValueError(msg)
 
         mask_shape = eit_data.pixel_impedance.shape[1:]
         rois = ["layer 1", "layer 2", "layer 3", "layer 4"]
@@ -109,14 +98,6 @@ class PendelluftCoppadoro:
 def _compute_reverse_impedance_change(
     breaths: IntervalData, roi_signals: dict[str, ContinuousData]
 ) -> tuple[list[float], IntervalData]:
-    """Compute pendelluft for multiple breaths (EMC preprocessing).
-
-    Breaths without a matching breath in every ROI are left out.
-
-    Returns:
-        tuple: (pendelluft_values, valid_breaths), where `valid_breaths` is a boolean mask over `breaths` and
-            `pendelluft_values` contains one value for each valid breath.
-    """
     time = next(iter(roi_signals.values())).time
 
     middles = np.searchsorted(time, [b.middle_time for b in breaths.values])
@@ -144,7 +125,7 @@ def _pixelwise_reverse_impedance_change(breaths, eit_data):
     starts = np.searchsorted(time, [b.start_time for b in breaths.values])
 
     maps = []
-    for (a, _), (b, s) in itertools.pairwise(zip(middles, starts, strict=1)):
+    for (a, _), (b, s) in itertools.pairwise(zip(middles, starts, strict=True)):
         window = pixel_impedance[a:b]
         nadirs_ = np.argmin(window, axis=0, keepdims=True)
         nadir_values_ = np.take_along_axis(window, nadirs_, axis=0)[0]
