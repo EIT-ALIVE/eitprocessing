@@ -61,7 +61,7 @@ def signal_factory() -> Callable[[float, float, npt.ArrayLike, float], EITData]:
 
 @pytest.fixture
 def simple_signal(signal_factory: Callable[[...], EITData]) -> EITData:
-    time_shift = np.asarray([[-1.5, -1.0, -0.5], [0, 0.5, 1]])
+    time_shift = np.asarray([[-1.5, -1.0, -0.5], [-1.0, -0.5, 0], [-0.5, 0, 0.5], [0, 0.5, 1]])
     return signal_factory(60, 10 / MINUTE, time_shift, sample_frequency=20)
 
 
@@ -76,19 +76,18 @@ def test_menga(simple_signal: EITData):
     pd_menga = PendelluftMenga().apply(simple_signal)
     v_ = pd_menga.mean_map.values
     assert np.all(np.diff(v_[0,]) <= 0)
-    assert np.all(np.diff(v_[1,]) >= 0)
-    assert v_[0, 0] > v_[1, 0]
-    assert v_[0, 2] < v_[1, 2]
+    assert np.all(np.diff(v_[1,]) <= 0)
+    assert np.all(np.diff(v_[3,]) >= 0)
     _test_result_consistency(pd_menga, simple_signal.pixel_impedance.shape[1:])
 
 
 def test_sang(simple_signal: EITData):
-    pd_menga = PendelluftSang().apply(simple_signal)
-    v_ = pd_menga.mean_map.values
+    pd_sang = PendelluftSang().apply(simple_signal)
+    v_ = pd_sang.mean_map.values
     assert np.all(np.diff(v_[0,]) <= 0)
-    assert np.all(np.diff(v_[1,]) >= 0)
-    assert v_[0, 0] > v_[1, 0]
-    assert v_[0, 2] < v_[1, 2]
+    assert np.all(np.diff(v_[1,]) <= 0)
+    assert np.all(np.diff(v_[3,]) >= 0)
+    _test_result_consistency(pd_sang, simple_signal.pixel_impedance.shape[1:])
     _test_result_consistency(pd_menga, simple_signal.pixel_impedance.shape[1:])
 
 
