@@ -14,7 +14,7 @@ class PendelluftResult:
     - `breath_values`: per-breath total pendelluft value
     """
 
-    mean_map: PendelluftMap
+    mean_map: PendelluftMap | None = None
     mean_value: float
-    breath_maps: IntervalData
+    breath_maps: IntervalData | None = None
     breath_values: IntervalData
