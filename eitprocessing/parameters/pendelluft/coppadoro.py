@@ -30,7 +30,11 @@ class PendelluftCoppadoro:
 
     In short, the algorithm takes these steps:
 
-      ...
+    - find `T_0` as the minimum at the start of each breath;
+    - for each pixel, find the minimum between two breath peaks as the pixel minimum;
+    - per pixel, calculate the difference between the pixel minimum and the value at `T_0`;
+    - for per-pixel pendelluft values, find whether the pixel minimum falls before (early) or after (late) `T_0`;
+    - the total pendelluft value for each breath is the sum of the per-pixel differences, divided by the breath's TIV.
 
     """
 
@@ -38,7 +42,6 @@ class PendelluftCoppadoro:
         self,
         eit_data: EITData,
         breaths: IntervalData | None = None,
-        pixel_breaths: IntervalData | None = None,
         captures: dict | None = None,
     ) -> PendelluftResult:
         """Calculate the pendelluft following Coppadoro et al.
@@ -47,8 +50,6 @@ class PendelluftCoppadoro:
           eit_data (EITData): data to calculate the pendelluft values in.
           breaths (IntervalData): optional; pre-determined breaths; if not provided, breaths from pixel_breaths will
             be used or will be determined using `BreathDetection()`.
-          pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
-            using `PixelBreath()`.
           captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:

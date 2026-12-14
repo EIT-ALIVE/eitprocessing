@@ -2,6 +2,7 @@
     options:
         members:
         - PendelluftAdler
+        - PendelluftCoppadoro
         - PendelluftMenga
         - PendelluftSang
         - PendelluftResult
