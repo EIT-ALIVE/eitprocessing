@@ -18,8 +18,41 @@ MAX_MEAN_PENDELLUFT_VALUE = 0.5
 class PendelluftAdler:
     """Pendelluft calculation following Adler et al.
 
-    Implements the pendelluft calculation method described in Adler et al. on pendelluft:
+    Implements an adaptation of the pendelluft calculation method described in Adler et al. on pendelluft:
     https://doi.org/10.1088/1361-6579/ad7fca
+
+    In comparison to the originally described algorithm, this implementation differs in the way that the start of
+    inspiration (t_start) is determined. Adler et al. describe t_start should be moved to 'an earlier point to precede
+    all pendelluft-related ∆Z based on pixel waveforms'. To prevent outliers or badly filtered pixels to move t_start
+    too much forward, this implementation determines t_start as the time at which the first n percent (default: 5%) of
+    pixels have started inflation. This value is set by `early_pendelluft_percentile`.
+
+    In short, the algorithm takes these steps:
+      - find the start of inspiration in each pixel;
+      - per breath, find the time at which at least a percentage of pixels (set by `early_pendelluft_percentile`) have
+        started inflation (t_start);
+      - calculate the pixel-wise decrease of impedance (by integrating the negative part of the impedance change) during
+        inspiration;
+      - calculate the pixel-wise increase of impedance (by integrating the positive part of the impedance change) during
+        inspiration;
+      - calculate pixel-wise pendelluft as the ratio between the descrease in impedance and the total change in
+        impedance during inspiration;
+      - calculate the total pendelluft value as the ratio between the summed descrease in impedance and the summed total
+        change in impedance during inspiration.
+
+    Args:
+      - early_pendelluft_percentile (float): the percentage of pixels that have started inflation at t_start
+
+    Returns:
+      PendelluftResult, containing:
+        - breath_maps: a map of the pendelluft value per pixel for each breath
+        - mean_map: a map of the mean pendelluft value per pixel over all breahts
+        - breath_values: the total pendelluft value for each breaths
+        - mean_value: the mean total pendelluft value over all breaths
+
+    Raises:
+      - ValueError: if the resulting mean pendelluft value is outside the range (0, 0.5), which is outside of the
+        range of possible values; this indicates a problem with the input data or the algorithm itself.
     """
 
     early_pendelluft_percentile: float = 5.0
