@@ -12,6 +12,7 @@ from eitprocessing.utils import make_capture
 
 MIN_MEAN_PENDELLUFT_VALUE = 0
 MAX_MEAN_PENDELLUFT_VALUE = 0.5
+DEFAULT_EARLY_PENDELLUFT_PERCENTILE = 5.0
 
 
 @dataclass(frozen=True)
@@ -55,7 +56,7 @@ class PendelluftAdler:
         range of possible values; this indicates a problem with the input data or the algorithm itself.
     """
 
-    early_pendelluft_percentile: float = 5.0
+    early_pendelluft_percentile: float = DEFAULT_EARLY_PENDELLUFT_PERCENTILE
 
     def apply(
         self,
