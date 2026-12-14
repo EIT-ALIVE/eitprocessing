@@ -2,4 +2,5 @@
     options:
         members:
         - PendelluftAdler
+        - PendelluftMenga
         - PendelluftResult
