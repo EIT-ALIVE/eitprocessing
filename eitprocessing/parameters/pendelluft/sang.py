@@ -13,7 +13,7 @@ from eitprocessing.parameters.tidal_impedance_variation import TIV
 from eitprocessing.utils import make_capture
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
-MAX_MEAN_PENDELLUFT_VALUE = 1.0
+MIN_NUMBER_OF_BREATHS = 3
 
 
 @dataclass(frozen=True)
@@ -31,6 +31,8 @@ class PendelluftSang:
         divided by the sum of all pixel TIVs;
       - calculate the total pendelluft value per breath as the sum of all pixel values.
 
+    Pixel breaths can't be determined for the first and last breath, so these are left out of the results.
+
     """
 
     def apply(
@@ -44,27 +46,38 @@ class PendelluftSang:
 
         Args:
           eit_data (EITData): data to calculate the pendelluft values in.
-          breaths (IntervalData): optional; pre-determined breaths; if not provided, breaths from pixel_breaths will
-            be used or will be determined using `BreathDetection()`.
-          pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
-            using `PixelBreath()`.
+          breaths (IntervalData): not implemented; breaths are always determined using `BreathDetection()`.
+          pixel_breaths (IntervalData): not implemented; pixel breaths are always determined using `PixelBreath()`.
           captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
           PendelluftResult object.
 
         Raises:
-          ValueError: if the resulting mean pendelluft value is outside the range (0.0, 1.0), which is outside of the
-            range of possible values; this indicates a problem with the input data or the algorithm itself.
+          NotImplementedError: if `breaths` or `pixel_breaths` is provided.
+          ValueError: if there are fewer than 3 breaths.
+          ValueError: if the resulting mean pendelluft value is negative, which is outside of the range of possible
+            values; this indicates a problem with the input data or the algorithm itself. There is no upper limit,
+            since the sum of the pixel amplitudes can be more than twice the sum of the pixel TIVs.
 
         """
         capture = make_capture(captures)
+
+        if breaths is not None:
+            msg = "Providing your own breaths is currently not implemented for this algorithm."
+            raise NotImplementedError(msg)
 
         if pixel_breaths is not None:
             msg = "Providing your own pixel breaths is currently not implemented for this algorithm."
             raise NotImplementedError(msg)
 
         summed_impedance = eit_data.get_summed_impedance()
+
+        # Determine global breath timings for timing reference
+        breaths = BreathDetection().find_breaths(summed_impedance)
+        if len(breaths) < MIN_NUMBER_OF_BREATHS:
+            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
+            raise ValueError(msg)
 
         tiv_i_n = TIV().compute_pixel_parameter(
             eit_data,
@@ -92,12 +105,7 @@ class PendelluftSang:
 
         amplitude_i_n = amplitude_i_n.values
 
-        # Determine global breath timings for timing reference
-        if breaths is None:
-            bd = BreathDetection()
-            breaths = bd.find_breaths(summed_impedance)
-
-        # Calculate pendelluft = (sum(pixel_amplitude - pixel_tiv) / sum(pixel_amplitude)) for every breath
+        # Calculate pendelluft = (sum(pixel_amplitude - pixel_tiv) / sum(pixel_tiv)) for every breath
         pendelluft_n = np.full(len(amplitude_i_n), np.nan)
         pendelluft_i_n = [np.full_like(tiv, np.nan) for tiv in amplitude_i_n]
 
@@ -140,7 +148,7 @@ class PendelluftSang:
 
 
 def _check_output(pendelluft_mean: float) -> None:
-    if (pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE) or (pendelluft_mean > MAX_MEAN_PENDELLUFT_VALUE):
+    if pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE:
         msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
         error = ValueError(msg)
         if sys.version_info >= (3, 11):
