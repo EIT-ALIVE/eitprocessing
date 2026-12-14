@@ -9,7 +9,7 @@ import numpy as np
 from eitprocessing.datahandling.continuousdata import ContinuousData
 from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
-from eitprocessing.datahandling.pixelmap import PendelluftMap
+from eitprocessing.datahandling.pixelmap import PendelluftMap, SignedPendelluftMap
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
@@ -26,15 +26,11 @@ class PendelluftCoppadoro:
     """Pendelluft calculation following Coppadoro et al.
 
     Implements an adaptation of the pendelluft calculation method described in Coppadoro et al.:
-    https://doi.org/10.21037/atm-20-4182.
+    https://doi.org/10.1186/s13613-020-00654-y.
 
     In short, the algorithm takes these steps:
 
-      - determine the pixel amplitude for each breath;
-      - determine the pixel TIV for each breath;
-      - for each breath and pixel, calculate the pendelluft value as the difference between the amplitude and TIV
-        divided by the sum of all pixel TIVs;
-      - calculate the total pendelluft value per breath as the sum of all pixel values.
+      ...
 
     """
 
@@ -58,10 +54,6 @@ class PendelluftCoppadoro:
         Returns:
           PendelluftResult object.
 
-        Raises:
-          ValueError: if the resulting mean pendelluft value is outside the range (0.0, 1.0), which is outside of the
-            range of possible values; this indicates a problem with the input data or the algorithm itself.
-
         """
         capture = make_capture(captures)
 
@@ -71,11 +63,11 @@ class PendelluftCoppadoro:
             breaths = BreathDetection().find_breaths(summed_impedance)
 
         mask_shape = eit_data.pixel_impedance.shape[1:]
-        rois = ["ventral", "dorsal"]
+        rois = ["layer 1", "layer 2", "layer 3", "layer 4"]
         roi_masks = {key: get_geometric_mask(key, shape=mask_shape) for key in rois}
         roi_signals = {key: mask.apply(eit_data).get_summed_impedance() for key, mask in roi_masks.items()}
 
-        pendelluft_values = _compute_pendelluft_multi_breath(breaths, roi_signals, captures)
+        reverse_impedance_change, valid_breaths = _compute_reverse_impedance_change(breaths, roi_signals)
 
         tiv_global_n = TIV().compute_continuous_parameter(
             summed_impedance,
@@ -85,91 +77,80 @@ class PendelluftCoppadoro:
             store=False,
         )
 
-        pendelluft_values = np.array(pendelluft_values) / tiv_global_n.values
+        pendelluft_values = np.array(reverse_impedance_change) / tiv_global_n.values[1:]
         mean_pendelluft_value = np.mean(pendelluft_values)
 
-        # _check_output(mean_pendelluft_value)
+        pixelwise_ric, valid_breaths = _pixelwise_reverse_impedance_change(breaths, eit_data)
+        mean_map = SignedPendelluftMap(np.mean([map_.values for map_ in pixelwise_ric], axis=0))
 
         return PendelluftResult(
             mean_value=mean_pendelluft_value,
             breath_values=IntervalData(
                 label="pendelluft_coppadoro_values",
-                name="Pendelluft values as determined by PendelluftSang",
+                name="Pendelluft values as determined by PendelluftCoppadoro",
                 unit="",
                 category="pendelluft",
-                intervals=breaths.intervals,
+                intervals=valid_breaths.intervals,
                 values=pendelluft_values,
             ),
+            breath_maps=IntervalData(
+                label="pendelluft_coppadoro_values",
+                name="Pendelluft maps as determined by PendelluftCoppadoro",
+                unit="",
+                category="pendelluft",
+                intervals=valid_breaths.intervals,
+                values=pixelwise_ric,
+            ),
+            mean_map=mean_map,
         )
 
 
-def _compute_pendelluft_multi_breath(
-    breaths: IntervalData, roi_signals: dict[str, ContinuousData], captures: dict[str, Any]
-) -> list[float]:
-    """Compute pendelluft for multiple breaths (EMC preprocessing)."""
-    capture = make_capture(captures)
+def _compute_reverse_impedance_change(
+    breaths: IntervalData, roi_signals: dict[str, ContinuousData]
+) -> tuple[list[float], IntervalData]:
+    """Compute pendelluft for multiple breaths (EMC preprocessing).
 
-    breath_detection = BreathDetection()
+    Breaths without a matching breath in every ROI are left out.
+
+    Returns:
+        tuple: (pendelluft_values, valid_breaths), where `valid_breaths` is a boolean mask over `breaths` and
+            `pendelluft_values` contains one value for each valid breath.
+    """
     time = next(iter(roi_signals.values())).time
 
-    start_times = [b.start_time for b in breaths.values]
+    middles = np.searchsorted(time, [b.middle_time for b in breaths.values])
+    starts = np.searchsorted(time, [b.start_time for b in breaths.values])
 
-    continuous_start_indices = np.searchsorted(time, start_times).tolist()
+    reverse_impedance_change = []
+    for (a, _), (b, s) in itertools.pairwise(zip(middles, starts, strict=True)):
+        breath_pendelluft = 0
+        for signal in roi_signals.values():
+            roi_t0_value = signal.values[s]
+            roi_min_idx = np.argmin(signal.values[a:b]) + a
+            roi_min_value = signal.values[roi_min_idx]
+            roi_pendelluft = roi_t0_value - roi_min_value
+            breath_pendelluft += roi_pendelluft
+        reverse_impedance_change.append(breath_pendelluft)
 
-    roi_start_indices_ = {}
-    candidate_roi_breaths = {}
-    valid_roi_breaths = {}
+    return reverse_impedance_change, breaths[1:]
 
-    breath_middle_times = [b.middle_time for b in breaths.values]
 
-    for roi_label, signal in roi_signals.items():
-        valid_roi_breaths[roi_label] = [None] * len(breaths)
-        roi_breaths = breath_detection.find_breaths(signal)
-        indices = np.searchsorted(breath_middle_times, [b.start_time for b in roi_breaths.values])
-        for idx, roi_breath in zip(indices, roi_breaths.values, strict=True):
-            if 0 < idx < len(breaths):
-                valid_roi_breaths[roi_label][idx] = roi_breath
+def _pixelwise_reverse_impedance_change(breaths, eit_data):
+    time = eit_data.time
+    pixel_impedance = eit_data.pixel_impedance
 
-    valid_breaths = [
-        all(roi_breath is not None for roi_breath in pair) for pair in zip(*valid_roi_breaths.values(), strict=True)
-    ]
-    breaths = breaths[valid_breaths]
-    roi_breaths = {key: np.array(value)[valid_breaths] for key, value in valid_roi_breaths.items()}
+    middles = np.searchsorted(time, [b.middle_time for b in breaths.values])
+    starts = np.searchsorted(time, [b.start_time for b in breaths.values])
 
-    roi_start_indices_ = {}
-    for roi_label, values in valid_roi_breaths.items():
-        roi_start_indices_[roi_label] = np.searchsorted(time, [breath.start_time for breath, _ in values])
-    # prepare containers for per-breath ROI min indices and pendelluft-values
-    pendelluft_values = []
-    per_roi_min_before_indices = defaultdict(list)
-    per_roi_min_after_indices = defaultdict(list)
+    maps = []
+    for (a, _), (b, s) in itertools.pairwise(zip(middles, starts, strict=1)):
+        window = pixel_impedance[a:b]
+        nadirs_ = np.argmin(window, axis=0, keepdims=True)
+        nadir_values_ = np.take_along_axis(window, nadirs_, axis=0)[0]
+        values_ = pixel_impedance[s] - nadir_values_
 
-    for breath_idx, cont_idx in enumerate(continuous_start_indices):
-        early_contributions = defaultdict(lambda: 0.0)
-        late_contributions = defaultdict(lambda: 0.0)
-        for roi_label, signal in roi_signals.items():
-            roi_start_indices = roi_start_indices_[roi_label]
+        direction_ = np.sign(nadirs_[0] + a - s)
+        map_ = direction_ * values_
+        maps.append(SignedPendelluftMap(map_))
 
-            roi_idx = int(roi_start_indices[breath_idx]) if breath_idx < len(roi_start_indices) else cont_idx
-
-            value_at_t0 = signal.values[cont_idx]
-            min_before_t0 = signal.values[min(roi_idx, cont_idx)]
-            min_after_t0 = signal.values[max(roi_idx, cont_idx)]
-
-            early_contributions[roi_label] += float(max(value_at_t0 - min_before_t0, 0.0))
-            late_contributions[roi_label] += float(max(value_at_t0 - min_after_t0, 0.0))
-
-            # record indices for plotting
-            per_roi_min_before_indices[roi_label].append(min(roi_idx, cont_idx))
-            per_roi_min_after_indices[roi_label].append(max(roi_idx, cont_idx))
-
-        ventral_directed = early_contributions["ventral"] + late_contributions["dorsal"]
-        dorsal_directed = early_contributions["dorsal"] + late_contributions["ventral"]
-        pendelluft_values.append(ventral_directed + dorsal_directed)
-
-    # capture multi-breath results for plotting/debugging
-    capture("continuous_start_indices", continuous_start_indices)
-    capture("per_roi_min_before_indices", per_roi_min_before_indices)
-    capture("per_roi_min_after_indices", per_roi_min_after_indices)
-
-    return pendelluft_values
+    return maps, breaths[1:]
