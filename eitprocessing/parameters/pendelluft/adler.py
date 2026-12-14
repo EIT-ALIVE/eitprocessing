@@ -167,13 +167,9 @@ class PendelluftAdler:
         capture("quarter_index", len(summed_impedance.time) // 4)
         capture("FRIC_i", fric_per_pixel)
 
-        # Generate warnings for implausible results
         pendelluft_mean = np.nanmean(fric_per_breath)
-        if (pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE) or (pendelluft_mean > MAX_MEAN_PENDELLUFT_VALUE):
-            msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
-            error = ValueError(msg)
-            error.add_note("This can indicate a problem with the input data or the algorithm itself.")
-            raise error
+
+        _check_output(pendelluft_mean)
 
         return PendelluftResult(
             mean_value=np.nanmean(fric_per_breath),
@@ -299,3 +295,11 @@ def _breathwise_start_indices(
         method="higher",
     )
     return np.clip(start_indices, None, start_global_inspiration_indices)
+
+
+def _check_output(pendelluft_mean: float) -> None:
+    if (pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE) or (pendelluft_mean > MAX_MEAN_PENDELLUFT_VALUE):
+        msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
+        error = ValueError(msg)
+        error.add_note("This can indicate a problem with the input data or the algorithm itself.")
+        raise error
