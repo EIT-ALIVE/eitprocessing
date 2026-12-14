@@ -11,6 +11,7 @@ from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.parameters.pendelluft import adler, menga
 from eitprocessing.parameters.pendelluft._shared import PendelluftResult
 from eitprocessing.parameters.pendelluft.adler import PendelluftAdler
+from eitprocessing.parameters.pendelluft.coppadoro import PendelluftCoppadoro
 from eitprocessing.parameters.pendelluft.menga import PendelluftMenga
 from eitprocessing.parameters.pendelluft.sang import PendelluftSang
 
@@ -88,7 +89,14 @@ def test_sang(simple_signal: EITData):
     assert np.all(np.diff(v_[1,]) <= 0)
     assert np.all(np.diff(v_[3,]) >= 0)
     _test_result_consistency(pd_sang, simple_signal.pixel_impedance.shape[1:])
-    _test_result_consistency(pd_menga, simple_signal.pixel_impedance.shape[1:])
+
+
+def test_coppadoro(simple_signal: EITData):
+    pd_coppadoro = PendelluftCoppadoro().apply(simple_signal)
+    v_ = pd_coppadoro.mean_map.values
+    assert np.all(np.diff(v_, axis=0) < 0)
+    assert np.all(np.diff(v_, axis=1) < 0)
+    assert v_[0, 0] > 0 > v_[-1, -1]
 
 
 def _test_result_consistency(result: PendelluftResult, input_shape: tuple[int, int]) -> None:
