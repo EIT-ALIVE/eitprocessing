@@ -13,6 +13,8 @@ from eitprocessing.parameters.pendelluft import PendelluftResult
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 from eitprocessing.roi import get_geometric_mask
 
+MIN_NUMBER_OF_BREATHS = 2
+
 
 @dataclass(frozen=True)
 class PendelluftCoppadoro:
@@ -21,19 +23,34 @@ class PendelluftCoppadoro:
     Implements an adaptation of the pendelluft calculation method described in Coppadoro et al.:
     https://doi.org/10.1186/s13613-020-00654-y.
 
+    In comparison to the originally described algorithm, this implementation differs in that:
+
+      - pendelluft is calculated for each breath, whereas Coppadoro et al. first average 20-30 breaths into a single
+        breath;
+      - pendelluft is expressed as a fraction of the TIV, not in mL;
+      - pendelluft is also calculated per pixel, whereas Coppadoro et al. only describes four layers (but shows
+        per-pixel values).
+
     In short, the algorithm takes these steps:
 
     - find `T_0` as the minimum at the start of each breath;
     - calculate the total pendelluft:
-      - divide the lung into four layers;
-      - for each layer, find the minimum between two breath peaks as the layer minimum;
-      - per layer, calculate the difference in impedance between the layer minimum and the value at `T_0`;
-      - the total pendelluft value for each breath is the sum of the per-layer differences, divided by the breath's TIV.
+        - divide the EIT image into four ventral-to-dorsal layers of equal height;
+        - for each layer, find the minimum between two breath peaks as the layer minimum;
+        - per layer, calculate the difference in impedance between the layer minimum and the value at `T_0`;
+        - the total pendelluft value for each breath is the sum of the per-layer differences, divided by the breath's
+          TIV;
     - calculate the pendelluft per pixel:
-      - for each pixel, find the minimum between two breath peaks as the pixel minimum;
-      - for per-pixel pendelluft values, find whether the pixel minimum falls before (early) or after (late) `T_0`;
-      - per pixel, calculate the difference between the pixel minimum and the value at `T_0`;
-      - divide the per-pixel difference by the breath's TIV.
+        - for each pixel, find the minimum between two breath peaks as the pixel minimum;
+        - per pixel, calculate the difference between the pixel minimum and the value at `T_0`;
+        - divide the per-pixel difference by the breath's TIV;
+        - make the value negative if the pixel minimum falls before `T_0` (early inflation); values are positive if the
+          pixel minimum falls after `T_0` (late inflation).
+
+    There is no breath peak before the first breath, so the first breath is left out of the results.
+
+    The per-pixel values do not add up to the total pendelluft value. Early and late pixels have opposite signs in the
+    maps, and differences between pixels within a layer are not part of the total pendelluft value.
 
     """
 
@@ -45,17 +62,20 @@ class PendelluftCoppadoro:
 
         Args:
           eit_data (EITData): data to calculate the pendelluft values in.
-          captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
           PendelluftResult object.
+
+        Raises:
+          ValueError: if there are fewer than 2 breaths.
+          ValueError: if the number of rows in the EIT data is not a multiple of four.
 
         """
         summed_impedance = eit_data.get_summed_impedance()
 
         breaths = BreathDetection().find_breaths(summed_impedance)
-        if len(breaths) < 2:
-            msg = "Cannot not calculate pendelluft with fewer than 2 breaths."
+        if len(breaths) < MIN_NUMBER_OF_BREATHS:
+            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
             raise ValueError(msg)
 
         mask_shape = eit_data.pixel_impedance.shape[1:]
@@ -76,11 +96,11 @@ class PendelluftCoppadoro:
         pendelluft_values = np.array(reverse_impedance_change) / tiv_global_n.values[1:]
         mean_pendelluft_value = np.mean(pendelluft_values)
 
-        pixelwise_ric, valid_breaths = _pixelwise_reverse_impedance_change(breaths, eit_data)
-        maps = [
+        pixelwise_ric, _ = _pixelwise_reverse_impedance_change(breaths, eit_data)
+        maps = tuple(
             SignedPendelluftMap(map_ / tiv)
             for map_, tiv in zip(pixelwise_ric, tiv_global_n.values[1:].tolist(), strict=True)
-        ]
+        )
         mean_map = SignedPendelluftMap(np.mean([map_.values for map_ in maps], axis=0))
 
         return PendelluftResult(
@@ -129,7 +149,7 @@ def _compute_reverse_impedance_change(
 
 def _pixelwise_reverse_impedance_change(
     breaths: IntervalData, eit_data: EITData
-) -> tuple[list[npt.NDArray, IntervalData]]:
+) -> tuple[list[npt.NDArray], IntervalData]:
     time = eit_data.time
     pixel_impedance = eit_data.pixel_impedance
 
