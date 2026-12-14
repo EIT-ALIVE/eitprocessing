@@ -173,9 +173,23 @@ class PendelluftAdler:
 
         return PendelluftResult(
             mean_value=np.nanmean(fric_per_breath),
-            breath_values=fric_per_breath,
+            breath_values=IntervalData(
+                label="pendelluft_adler_values",
+                name="Pendelluft values as determined by PendelluftAdler",
+                unit="",
+                category="pendelluft",
+                intervals=summed_breaths.intervals[1:-1],
+                values=fric_per_breath,
+            ),
             mean_map=PendelluftMap(fric_per_pixel),
-            breath_maps=tuple(PendelluftMap(m) for m in fric_per_pixel_per_breath),
+            breath_maps=IntervalData(
+                label="pendelluft_adler_maps",
+                name="Pendelluft breaths as determined by PendelluftAdler",
+                unit="",
+                category="pendelluft",
+                intervals=summed_breaths.intervals[1:-1],
+                values=tuple(PendelluftMap(m) for m in fric_per_pixel_per_breath),
+            ),
         )
 
 
