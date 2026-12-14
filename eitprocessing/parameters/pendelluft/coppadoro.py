@@ -77,7 +77,11 @@ class PendelluftCoppadoro:
         mean_pendelluft_value = np.mean(pendelluft_values)
 
         pixelwise_ric, valid_breaths = _pixelwise_reverse_impedance_change(breaths, eit_data)
-        mean_map = SignedPendelluftMap(np.mean([map_.values for map_ in pixelwise_ric], axis=0))
+        maps = [
+            SignedPendelluftMap(map_ / tiv)
+            for map_, tiv in zip(pixelwise_ric, tiv_global_n.values[1:].tolist(), strict=True)
+        ]
+        mean_map = SignedPendelluftMap(np.mean([map_.values for map_ in maps], axis=0))
 
         return PendelluftResult(
             mean_value=mean_pendelluft_value,
@@ -139,6 +143,6 @@ def _pixelwise_reverse_impedance_change(breaths, eit_data):
 
         direction_ = np.sign(nadirs_[0] + a - s)
         map_ = direction_ * values_
-        maps.append(SignedPendelluftMap(map_))
+        maps.append(map_)
 
     return maps, breaths[1:]
