@@ -66,7 +66,7 @@ def signal_factory() -> Callable[[float, float, npt.ArrayLike, float], EITData]:
 
 
 @pytest.fixture
-def simple_signal(signal_factory: Callable[[...], EITData]) -> EITData:
+def simple_signal(signal_factory: Callable[..., EITData]) -> EITData:
     time_shift = np.asarray([[-1.5, -1.0, -0.5], [-1.0, -0.5, 0], [-0.5, 0, 0.5], [0, 0.5, 1]])
     return signal_factory(60, 10 / MINUTE, time_shift, sample_frequency=20)
 
@@ -123,7 +123,7 @@ def test_sang_has_no_upper_limit():
         sang._check_output(-0.1)
 
 
-def test_total_values(signal_factory: Callable[[...], EITData]):
+def test_total_values(signal_factory: Callable[..., EITData]):
     # The shifts are symmetrical, so the global signal has no time shift
     frequency = 10 / MINUTE
     time_shift = np.array([[-0.75], [-0.25], [0.25], [0.75]])
@@ -142,7 +142,7 @@ def test_total_values(signal_factory: Callable[[...], EITData]):
 
 
 @pytest.mark.parametrize("percentile", [0, 100])
-def test_adler_total_value(signal_factory: Callable[[...], EITData], percentile: float):
+def test_adler_total_value(signal_factory: Callable[..., EITData], percentile: float):
     frequency = 10 / MINUTE
     time_shift = np.array([[-0.75], [-0.25], [0.25], [0.75]])
     signal = signal_factory(60, frequency, time_shift, sample_frequency=20)
@@ -159,7 +159,7 @@ def test_adler_total_value(signal_factory: Callable[[...], EITData], percentile:
     assert result.mean_value == pytest.approx(decrease.sum() / (decrease + increase).sum(), abs=1e-3)
 
 
-def test_coppadoro_signed_values(signal_factory: Callable[[...], EITData]):
+def test_coppadoro_signed_values(signal_factory: Callable[..., EITData]):
     frequency = 10 / MINUTE
     time_shift = np.array([[-0.75], [-0.25], [0.25], [0.75]])
     signal = signal_factory(60, frequency, time_shift, sample_frequency=20)
@@ -172,7 +172,7 @@ def test_coppadoro_signed_values(signal_factory: Callable[[...], EITData]):
 
 
 @pytest.mark.parametrize("method", [PendelluftCoppadoro, PendelluftMenga, PendelluftSang])
-def test_mean_map_is_mean_of_breath_maps(signal_factory: Callable[[...], EITData], method: type):
+def test_mean_map_is_mean_of_breath_maps(signal_factory: Callable[..., EITData], method: type):
     # At this low sample frequency, the peaks are sampled at a different phase in each breath, so the TIVs differ
     signal = signal_factory(60, 11 / MINUTE, [[-1.0], [-0.5], [0.5], [1.0]], sample_frequency=2)
     result = method().apply(signal)
@@ -197,7 +197,7 @@ def test_excluded_breaths(simple_signal: EITData, method: type, n_excluded: int)
 
 
 @pytest.mark.parametrize("method", ALL_METHODS)
-def test_too_few_breaths_raises(signal_factory: Callable[[...], EITData], method: type):
+def test_too_few_breaths_raises(signal_factory: Callable[..., EITData], method: type):
     signal = signal_factory(14, 10 / MINUTE, [[-0.75], [-0.25], [0.25], [0.75]], sample_frequency=20)
     assert len(BreathDetection().find_breaths(signal.get_summed_impedance())) == 1
 
@@ -251,7 +251,7 @@ def test_cornejo_range():
         pytest.param(0.75, -0.75, id="dorsal late"),
     ],
 )
-def test_cornejo_values(signal_factory: Callable[[...], EITData], ventral_shift: float, dorsal_shift: float):
+def test_cornejo_values(signal_factory: Callable[..., EITData], ventral_shift: float, dorsal_shift: float):
     frequency = 10 / MINUTE
     time_shift = np.array([[ventral_shift], [ventral_shift], [dorsal_shift], [dorsal_shift]])
     signal = signal_factory(60, frequency, time_shift, sample_frequency=100)
@@ -301,7 +301,7 @@ def test_cornejo_breaths(simple_signal: EITData):
         ),
     ],
 )
-def test_cornejo_custom_regions(signal_factory: Callable[[...], EITData], regions: dict):
+def test_cornejo_custom_regions(signal_factory: Callable[..., EITData], regions: dict):
     # Mirroring the image vertically and swapping the regions should give the same result as the default regions
     time_shift = np.array([[-0.75], [-0.75], [0.75], [0.75]])
     signal = signal_factory(60, 10 / MINUTE, time_shift, sample_frequency=20)
