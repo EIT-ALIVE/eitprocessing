@@ -83,6 +83,7 @@ def test_load_draeger(
     path = sequence.eit_data["raw"].path
     assert isinstance(path, PurePath), "EITData path should be a PurePath object"
     assert not isinstance(path, Path), "EITData path should be a PurePath object"
+    assert len(sequence[:100]) == 100
 
 
 def test_draeger_20hz_healthy_volunteer_2_differ(
