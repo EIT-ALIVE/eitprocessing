@@ -15,7 +15,7 @@ import sys
 import warnings
 from dataclasses import InitVar, dataclass, field, replace
 from dataclasses import replace as dataclass_replace
-from typing import TYPE_CHECKING, TypeVar, overload
+from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
 import numpy as np
 from typing_extensions import Self
@@ -28,6 +28,24 @@ if TYPE_CHECKING:
     from eitprocessing.plotting.pixelmap import PixelMapPlotConfig, PixelMapPlotting
 
 T = TypeVar("T", np.ndarray, "EITData", "PixelMap")
+
+# fmt: off
+REGION_LABELS = Literal[
+    "global", "G",
+    "ventral", "V",
+    "dorsal", "D",
+    "anatomical right", "R",
+    "anatomical left", "L",
+    "layer 1", "L1",
+    "layer 2", "L2",
+    "layer 3", "L3",
+    "layer 4", "L4",
+    "quadrant 1", "Q1",
+    "quadrant 2", "Q2",
+    "quadrant 3", "Q3",
+    "quadrant 4", "Q4",
+]
+# fmt: on
 
 
 @dataclass(frozen=True)
@@ -283,7 +301,7 @@ class PixelMask(NotAnArray):  # noqa: PLW1641
         return self.mask.shape == other.mask.shape and np.array_equal(self.mask, other.mask, equal_nan=True)
 
 
-def get_geometric_mask(mask: str, shape: tuple[int, int] = (32, 32)) -> PixelMask:  # noqa: PLR0911
+def get_geometric_mask(mask: REGION_LABELS, shape: tuple[int, int] = (32, 32)) -> PixelMask:  # noqa: PLR0911
     """Get a geometric mask by name.
 
     Masks can be generated for appropriates shapes, provided by the shape` argument, a tuple of two integers
