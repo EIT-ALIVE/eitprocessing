@@ -8,9 +8,10 @@ from eitprocessing.datahandling.pixelmap import PendelluftMap, SignedPendelluftM
 class PendelluftResult:
     """Results from any of the pendelluft algorithms.
 
-    - `mean_map`: PendelluftMap or SignedPendelluftMap with the pixel pendelluft values over all breaths
+    - `mean_map`: PendelluftMap or SignedPendelluftMap with the pixel pendelluft values over all breaths, or None if
+      missing
     - `mean_value`: mean total pendelluft value over all breaths
-    - `breath_maps`: IntervalData with a PendelluftMap or SignedPendelluftMap for each breath
+    - `breath_maps`: IntervalData with a PendelluftMap or SignedPendelluftMap for each breath, or None if missing
     - `breath_values`: IntervalData with the total pendelluft value for each breath
 
     How the pixel values relate to the total pendelluft value differs between methods.
