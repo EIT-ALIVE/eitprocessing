@@ -50,6 +50,7 @@ nav:
         - examples/notebooks/test_ratedetection.ipynb
         - examples/notebooks/test_plot_filter_results.ipynb
         - examples/notebooks/test_watershed.ipynb
+        - examples/notebooks/pendelluft.ipynb
   - API Documentation:
       - api/loading.md
       - Data Containers:
