@@ -19,9 +19,9 @@ MIN_NUMBER_OF_BREATHS = 3
 
 @dataclass(frozen=True)
 class PendelluftMenga:
-    """Pendelluft calculation following Menga et al.
+    """Pendelluft quantification following Menga et al.
 
-    Implements an adaptation of the pendelluft calculation method described in Menga et al.:
+    Implements an adaptation of the pendelluft quantification method described in Menga et al.:
     https://doi.org/10.1164/rccm.202204-0629OC.
 
     In comparison to the originally described algorithm, this implementation calculates pendelluft for multiple

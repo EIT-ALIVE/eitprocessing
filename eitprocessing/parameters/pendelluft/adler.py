@@ -20,9 +20,9 @@ MIN_NUMBER_OF_BREATHS = 3
 
 @dataclass(frozen=True)
 class PendelluftAdler:
-    """Pendelluft calculation following Adler et al.
+    """Pendelluft quantification following Adler et al.
 
-    Implements an adaptation of the pendelluft calculation method described in Adler et al. on pendelluft:
+    Implements an adaptation of the pendelluft quantification method described in Adler et al. on pendelluft:
     https://doi.org/10.1088/1361-6579/ad7fca
 
     In comparison to the originally described algorithm, this implementation differs in the way that the start of

@@ -18,9 +18,9 @@ MIN_NUMBER_OF_BREATHS = 2
 
 @dataclass(frozen=True)
 class PendelluftCoppadoro:
-    """Pendelluft calculation following Coppadoro et al.
+    """Pendelluft quantification following Coppadoro et al.
 
-    Implements an adaptation of the pendelluft calculation method described in Coppadoro et al.:
+    Implements an adaptation of the pendelluft quantification method described in Coppadoro et al.:
     https://doi.org/10.1186/s13613-020-00654-y.
 
     In comparison to the originally described algorithm, this implementation differs in that:

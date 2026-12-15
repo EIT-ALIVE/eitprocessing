@@ -13,7 +13,7 @@ class PendelluftResult:
     - `breath_maps`: IntervalData with a PendelluftMap or SignedPendelluftMap for each breath
     - `breath_values`: IntervalData with the total pendelluft value for each breath
 
-    How the pixel values relate to the total pendelluft value differs between algorithms.
+    How the pixel values relate to the total pendelluft value differs between methods.
     """
 
     mean_map: PendelluftMap | SignedPendelluftMap | None = None

@@ -18,9 +18,9 @@ MIN_NUMBER_OF_BREATHS = 3
 
 @dataclass(frozen=True)
 class PendelluftSang:
-    """Pendelluft calculation following Sang et al.
+    """Pendelluft quantification following Sang et al.
 
-    Implements an adaptation of the pendelluft calculation method described in Sang et al.:
+    Implements an adaptation of the pendelluft quantification method described in Sang et al.:
     https://doi.org/10.21037/atm-20-4182.
 
     In short, the algorithm takes these steps:
