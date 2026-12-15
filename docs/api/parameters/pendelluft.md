@@ -3,6 +3,7 @@
         members:
         - PendelluftAdler
         - PendelluftCoppadoro
+        - PendelluftCornejo
         - PendelluftMenga
         - PendelluftSang
         - PendelluftResult
