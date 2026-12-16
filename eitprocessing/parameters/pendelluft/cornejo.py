@@ -1,5 +1,4 @@
 import itertools
-import sys
 from dataclasses import dataclass
 
 import numpy as np
@@ -9,6 +8,7 @@ from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.parameters.pendelluft import PendelluftResult
+from eitprocessing.parameters.pendelluft._shared import _check_output
 from eitprocessing.roi import REGION_LABELS, PixelMask, get_geometric_mask
 
 MIN_MEAN_PENDELLUFT_VALUE = -1.0
@@ -123,7 +123,7 @@ class PendelluftCornejo:
 
         pendelluft_values = np.array(pendelluft_values)
         mean_pendelluft_value = np.mean(pendelluft_values)
-        _check_output(mean_pendelluft_value)
+        _check_output(mean_pendelluft_value, MIN_MEAN_PENDELLUFT_VALUE, MAX_MEAN_PENDELLUFT_VALUE)
 
         return PendelluftResult(
             mean_value=mean_pendelluft_value,
@@ -140,15 +140,6 @@ class PendelluftCornejo:
 
 def _normalize(signal: npt.NDArray) -> npt.NDArray:
     return (signal - (min_ := np.nanmin(signal))) / (np.nanmax(signal) - min_)
-
-
-def _check_output(pendelluft_mean: float) -> None:
-    if (pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE) or (pendelluft_mean > MAX_MEAN_PENDELLUFT_VALUE):
-        msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
-        error = ValueError(msg)
-        if sys.version_info >= (3, 11):
-            error.add_note("This can indicate a problem with the input data or the algorithm itself.")
-        raise error
 
 
 def _get_mask(mask: REGION_LABELS | PixelMask, shape: tuple[int, int]) -> PixelMask:

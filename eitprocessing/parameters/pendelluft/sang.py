@@ -1,4 +1,3 @@
-import sys
 from dataclasses import dataclass
 
 import numpy as np
@@ -9,6 +8,7 @@ from eitprocessing.datahandling.pixelmap import PendelluftMap
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
+from eitprocessing.parameters.pendelluft._shared import _check_output
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
@@ -116,7 +116,7 @@ class PendelluftSang:
 
         pendelluft_i = np.nanmean(pendelluft_i_n, axis=0)
 
-        _check_output(pendelluft_mean)
+        _check_output(pendelluft_mean, MIN_MEAN_PENDELLUFT_VALUE, max_value=None)
 
         return PendelluftResult(
             mean_value=pendelluft_mean,
@@ -138,12 +138,3 @@ class PendelluftSang:
                 values=tuple(PendelluftMap(m) for m in pendelluft_i_n),
             ),
         )
-
-
-def _check_output(pendelluft_mean: float) -> None:
-    if pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE:
-        msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
-        error = ValueError(msg)
-        if sys.version_info >= (3, 11):
-            error.add_note("This can indicate a problem with the input data or the algorithm itself.")
-        raise error

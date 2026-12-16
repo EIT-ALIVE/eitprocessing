@@ -1,3 +1,4 @@
+import sys
 from dataclasses import dataclass
 
 from eitprocessing.datahandling.intervaldata import IntervalData
@@ -22,3 +23,19 @@ class PendelluftResult:
     mean_value: float
     breath_maps: IntervalData | None = None
     breath_values: IntervalData
+
+
+def _check_output(pendelluft_mean: float, min_value: float, max_value: float | None) -> None:
+    """Raise a ValueError if the mean pendelluft value is outside the range of possible values.
+
+    Args:
+        pendelluft_mean (float): mean pendelluft value.
+        min_value (float): lowest possible value.
+        max_value (float | None): highest possible value, or None if there is no upper limit.
+    """
+    if (pendelluft_mean < min_value) or (max_value is not None and pendelluft_mean > max_value):
+        msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
+        error = ValueError(msg)
+        if sys.version_info >= (3, 11):
+            error.add_note("This can indicate a problem with the input data or the algorithm itself.")
+        raise error

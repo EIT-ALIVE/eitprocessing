@@ -1,4 +1,3 @@
-import sys
 from dataclasses import dataclass
 from typing import Literal
 
@@ -12,6 +11,7 @@ from eitprocessing.datahandling.pixelmap import PendelluftMap
 from eitprocessing.features import breath_detection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
+from eitprocessing.parameters.pendelluft._shared import _check_output
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MAX_MEAN_ADLER_VALUE = 0.5
@@ -128,7 +128,7 @@ class PendelluftAdler:
 
         pendelluft_mean = np.nanmean(pendelluft_per_breath)
 
-        _check_output(pendelluft_mean)
+        _check_output(pendelluft_mean, MIN_MEAN_PENDELLUFT_VALUE, MAX_MEAN_ADLER_VALUE)
 
         return _make_result(
             pendelluft_mean,
@@ -253,7 +253,7 @@ class PendelluftDFRIC:
 
         pendelluft_mean = np.nanmean(pendelluft_per_breath)
 
-        _check_output(pendelluft_mean, max_value=MAX_MEAN_DFRIC_VALUE)
+        _check_output(pendelluft_mean, MIN_MEAN_PENDELLUFT_VALUE, MAX_MEAN_DFRIC_VALUE)
 
         return _make_result(
             pendelluft_mean,
@@ -484,13 +484,3 @@ def _t_start_indices(
     if clip == "later":
         return np.clip(t_start_indices, None, global_start_indices)
     return np.clip(t_start_indices, global_start_indices, None)
-
-
-def _check_output(pendelluft_mean: float, max_value: float = MAX_MEAN_ADLER_VALUE) -> None:
-    """Raise a ValueError if the mean pendelluft value is outside the range from 0 to `max_value`."""
-    if (pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE) or (pendelluft_mean > max_value):
-        msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
-        error = ValueError(msg)
-        if sys.version_info >= (3, 11):
-            error.add_note("This can indicate a problem with the input data or the algorithm itself.")
-        raise error

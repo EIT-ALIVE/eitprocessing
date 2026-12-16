@@ -1,6 +1,5 @@
 import itertools
 from collections.abc import Callable
-from types import ModuleType
 from typing import Final
 
 import numpy as np
@@ -11,7 +10,7 @@ from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import adler, cornejo, menga, sang
-from eitprocessing.parameters.pendelluft._shared import PendelluftResult
+from eitprocessing.parameters.pendelluft._shared import PendelluftResult, _check_output
 from eitprocessing.parameters.pendelluft.adler import PendelluftAdler, PendelluftDFRIC
 from eitprocessing.parameters.pendelluft.coppadoro import PendelluftCoppadoro
 from eitprocessing.parameters.pendelluft.cornejo import PendelluftCornejo
@@ -126,17 +125,28 @@ def _test_result_consistency(result: PendelluftResult, input_shape: tuple[int, i
     assert np.all([np.allclose(a.values, b.values) for a, b in itertools.pairwise(result.breath_maps.values)])
 
 
-@pytest.mark.parametrize("module", [adler, menga])
-@pytest.mark.parametrize("mean_value", [-0.1, 1.1])
-def test_mean_value_out_of_range_raises(module: ModuleType, mean_value: float):
-    with pytest.raises(ValueError, match="outside of the range of possible values"):
-        module._check_output(mean_value)
-
-
-def test_sang_has_no_upper_limit():
-    sang._check_output(1.1)
-    with pytest.raises(ValueError, match="outside of the range of possible values"):
-        sang._check_output(-0.1)
+@pytest.mark.parametrize(
+    ("min_value", "max_value", "inside", "outside"),
+    [
+        pytest.param(adler.MIN_MEAN_PENDELLUFT_VALUE, adler.MAX_MEAN_ADLER_VALUE, (0.0, 0.5), (-0.1, 0.6), id="adler"),
+        pytest.param(adler.MIN_MEAN_PENDELLUFT_VALUE, adler.MAX_MEAN_DFRIC_VALUE, (0.0, 1.0), (-0.1, 1.1), id="dfric"),
+        pytest.param(
+            cornejo.MIN_MEAN_PENDELLUFT_VALUE, cornejo.MAX_MEAN_PENDELLUFT_VALUE, (-1.0, 0.0), (-1.1, 0.1), id="cornejo"
+        ),
+        pytest.param(
+            menga.MIN_MEAN_PENDELLUFT_VALUE, menga.MAX_MEAN_PENDELLUFT_VALUE, (0.0, 1.0), (-0.1, 1.1), id="menga"
+        ),
+        pytest.param(sang.MIN_MEAN_PENDELLUFT_VALUE, None, (0.0, 1.1), (-0.1,), id="sang"),
+    ],
+)
+def test_mean_value_range(
+    min_value: float, max_value: float | None, inside: tuple[float, ...], outside: tuple[float, ...]
+):
+    for mean_value in inside:
+        _check_output(mean_value, min_value, max_value)
+    for mean_value in outside:
+        with pytest.raises(ValueError, match="outside of the range of possible values"):
+            _check_output(mean_value, min_value, max_value)
 
 
 def test_total_values(signal_factory: Callable[..., EITData]):
@@ -173,14 +183,6 @@ def test_adler_total_value(signal_factory: Callable[..., EITData], percentile: f
 
     result = PendelluftAdler(early_pendelluft_percentile=percentile).apply(signal)
     assert result.mean_value == pytest.approx(decrease.sum() / (decrease + increase).sum(), abs=1e-3)
-
-
-def test_dfric_range():
-    adler._check_output(0.0, max_value=adler.MAX_MEAN_DFRIC_VALUE)
-    adler._check_output(1.0, max_value=adler.MAX_MEAN_DFRIC_VALUE)
-    for mean_value in (-0.1, 1.1):
-        with pytest.raises(ValueError, match="outside of the range of possible values"):
-            adler._check_output(mean_value, max_value=adler.MAX_MEAN_DFRIC_VALUE)
 
 
 @pytest.mark.parametrize("percentile", [0, 50, 100])
@@ -310,14 +312,6 @@ def test_provided_breaths(simple_signal: EITData, method: type):
         method().apply(simple_signal, breaths=breaths[1:])
     with pytest.raises(ValueError, match="do not match"):
         method().apply(simple_signal, breaths=breaths[1:], pixel_breaths=pixel_breaths)
-
-
-def test_cornejo_range():
-    cornejo._check_output(-1.0)
-    cornejo._check_output(0.0)
-    for mean_value in (-1.1, 0.1):
-        with pytest.raises(ValueError, match="outside of the range of possible values"):
-            cornejo._check_output(mean_value)
 
 
 @pytest.mark.parametrize(
