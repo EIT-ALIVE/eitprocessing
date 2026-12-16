@@ -107,27 +107,23 @@ class PendelluftAdler:
             percentile=self.early_pendelluft_percentile,
         )
 
-        # Save invalid masks before int conversion
-        t_start_invalid = np.isnan(t_start_indices[1:-1])  # (num_breaths,)
-        pixel_middle_invalid = np.isnan(pixel_middle_indices[1:-1])  # (num_breaths, rows, cols)
-
-        # Remove first and last breaths; NaN entries are guarded by the saved masks above.
-        with np.errstate(invalid="ignore"):
-            t_start_indices = t_start_indices[1:-1].astype(int)
-            pixel_middle_indices = pixel_middle_indices[1:-1].astype(int)
+        # Remove first and last breaths
+        t_start_indices = t_start_indices[1:-1, None, None]  # (num_breaths, 1, 1)
+        pixel_middle_indices = pixel_middle_indices[1:-1]  # (num_breaths, rows, cols)
 
         valid_pixel_mask = ~np.isnan(pixel_impedance).all(axis=0)  # (rows, cols)
+        # Comparisons with NaN are False, so this also excludes missing t_start and pixel breaths
+        valid = valid_pixel_mask & (pixel_middle_indices > t_start_indices)
 
         pixel_impedance_derivative = np.diff(pixel_impedance, axis=0)
+        cumulative_increase = _cumulative_increase(pixel_impedance_derivative)
+        cumulative_decrease = _cumulative_increase(-pixel_impedance_derivative)
 
-        tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath = _compute_tiv(
-            pixel_impedance_derivative,
-            t_start_indices,
-            pixel_middle_indices,
-            t_start_invalid,
-            pixel_middle_invalid,
-            valid_pixel_mask,
-            pixel_impedance.shape[1:],
+        tiv_pos_per_pixel_per_breath = _change_between(
+            cumulative_increase, t_start_indices, pixel_middle_indices, valid
+        )
+        tiv_neg_per_pixel_per_breath = _change_between(
+            cumulative_decrease, t_start_indices, pixel_middle_indices, valid
         )
 
         # Calculate FRIC_n per breath: TIV_negative_n / (TIV_positive_n + TIV_negative_n)
@@ -272,17 +268,25 @@ class PendelluftDFRIC:
             clip="earlier",
         )
 
+        # Remove first and last breaths
+        t_start_indices = t_start_indices[1:-1, None, None]  # (num_breaths, 1, 1)
+        pixel_start_indices = pixel_start_indices[1:-1]  # (num_breaths, rows, cols)
+        pixel_middle_indices = pixel_middle_indices[1:-1]  # (num_breaths, rows, cols)
+
         valid_pixel_mask = ~np.isnan(pixel_impedance).all(axis=0)  # (rows, cols)
+        # Comparisons with NaN are False, so this also excludes missing t_start and pixel breaths
+        valid = valid_pixel_mask & ~np.isnan(pixel_start_indices) & (pixel_middle_indices > t_start_indices)
 
         pixel_impedance_derivative = np.diff(pixel_impedance, axis=0)
+        cumulative_increase = _cumulative_increase(pixel_impedance_derivative)
 
-        # Remove first and last breaths
-        early_inflation_per_pixel_per_breath, late_inflation_per_pixel_per_breath = _compute_early_late_inflation(
-            pixel_impedance_derivative,
-            t_start_indices[1:-1],
-            pixel_start_indices[1:-1],
-            pixel_middle_indices[1:-1],
-            valid_pixel_mask,
+        # Pixels that start inflating after t_start have no early inflation
+        early_start_indices = np.minimum(pixel_start_indices, t_start_indices)
+        early_inflation_per_pixel_per_breath = _change_between(
+            cumulative_increase, early_start_indices, t_start_indices, valid
+        )
+        late_inflation_per_pixel_per_breath = _change_between(
+            cumulative_increase, t_start_indices, pixel_middle_indices, valid
         )
 
         total_inflation_per_pixel_per_breath = (
@@ -415,62 +419,48 @@ def _pixel_breath_indices(
     return start_indices, middle_indices
 
 
-def _compute_tiv(
-    derivative: np.ndarray,
-    t_start_indices: np.ndarray,
-    pixel_middle_indices: np.ndarray,
-    t_start_invalid: np.ndarray,
-    pixel_middle_invalid: np.ndarray,
-    valid_pixel_mask: np.ndarray,
-    frame_shape: tuple,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Compute per-pixel per-breath positive and negative TIV via cumulative sums.
+def _cumulative_increase(derivative: np.ndarray) -> np.ndarray:
+    """Compute the cumulative impedance increase per pixel.
 
-    Precomputes cumulative sums of the positive and negative derivative components
-    once over the full time axis; each breath is then two O(rows x cols) indexed
-    lookups rather than a boolean window mask (~50-150 MB per breath).
+    Only the positive part of the impedance change is summed. Use `-derivative` to get the cumulative decrease. Index t
+    of the result is the increase from frame 0 to frame t, so the increase between frames a and b is
+    `cumulative_increase[b] - cumulative_increase[a]`. NaN values count as no change.
 
     Args:
         derivative (np.ndarray): (T-1, rows, cols) frame-to-frame impedance differences.
-        t_start_indices (np.ndarray): (num_breaths,) per-breath start frame indices.
-        pixel_middle_indices (np.ndarray): (num_breaths, rows, cols) per-pixel end indices.
-        t_start_invalid (np.ndarray): (num_breaths,) boolean mask for invalid start indices.
-        pixel_middle_invalid (np.ndarray): (num_breaths, rows, cols) mask for invalid end indices.
-        valid_pixel_mask (np.ndarray): (rows, cols) True for pixels that are not all-NaN.
-        frame_shape (tuple): (rows, cols).
 
     Returns:
-        tuple: (tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath),
-            each (num_breaths, rows, cols), NaN for invalid entries.
+        np.ndarray: (T, rows, cols) cumulative increase, starting at 0.
     """
-    # Prepend a zero-row so index t maps to "sum of first t elements" (exclusive end).
-    zero = np.zeros((1, *frame_shape))
-    pos_cumsum = np.concatenate([zero, np.cumsum(np.where(derivative > 0, derivative, 0.0), axis=0)], axis=0)
-    neg_cumsum = np.concatenate([zero, np.cumsum(np.where(derivative < 0, -derivative, 0.0), axis=0)], axis=0)
+    zero = np.zeros((1, *derivative.shape[1:]))
+    return np.concatenate([zero, np.cumsum(np.where(derivative > 0, derivative, 0.0), axis=0)], axis=0)
 
-    num_breaths = len(t_start_indices)
-    row_idx, col_idx = np.mgrid[0 : frame_shape[0], 0 : frame_shape[1]]  # (rows, cols) for fancy indexing
-    n_frames = pos_cumsum.shape[0]
 
-    tiv_pos_per_pixel_per_breath = np.full((num_breaths, *frame_shape), np.nan)
-    tiv_neg_per_pixel_per_breath = np.full((num_breaths, *frame_shape), np.nan)
+def _change_between(
+    cumulative_change: np.ndarray,
+    from_indices: np.ndarray,
+    to_indices: np.ndarray,
+    valid: np.ndarray,
+) -> np.ndarray:
+    """Compute the summed impedance change per breath and pixel between two frame indices.
 
-    for b_idx, t_start in enumerate(t_start_indices):
-        if t_start_invalid[b_idx]:
-            continue
+    Args:
+        cumulative_change (np.ndarray): (T, rows, cols) cumulative change, from `_cumulative_increase()`.
+        from_indices (np.ndarray): frame indices the change starts at, broadcastable to (num_breaths, rows, cols).
+        to_indices (np.ndarray): frame indices the change ends at, broadcastable to (num_breaths, rows, cols).
+        valid (np.ndarray): (num_breaths, rows, cols) True where both indices are valid (not NaN).
 
-        t_end_2d = pixel_middle_indices[b_idx]  # (rows, cols)
-        invalid = pixel_middle_invalid[b_idx] | (t_end_2d <= t_start)  # (rows, cols)
-        t_end_clamped = np.clip(np.where(invalid, t_start, t_end_2d), 0, n_frames - 1)
+    Returns:
+        np.ndarray: (num_breaths, rows, cols) summed change, NaN where not valid.
+    """
+    last_frame = cumulative_change.shape[0] - 1
+    # Replace invalid indices by 0 before converting to int; they are set to NaN afterwards.
+    from_indices = np.clip(np.where(valid, from_indices, 0), 0, last_frame).astype(int)
+    to_indices = np.clip(np.where(valid, to_indices, 0), 0, last_frame).astype(int)
 
-        pos_sum = pos_cumsum[t_end_clamped, row_idx, col_idx] - pos_cumsum[t_start, row_idx, col_idx]
-        neg_sum = neg_cumsum[t_end_clamped, row_idx, col_idx] - neg_cumsum[t_start, row_idx, col_idx]
-
-        has_window = valid_pixel_mask & ~invalid & (t_end_2d > t_start)
-        tiv_pos_per_pixel_per_breath[b_idx] = np.where(has_window, pos_sum, np.nan)
-        tiv_neg_per_pixel_per_breath[b_idx] = np.where(has_window, neg_sum, np.nan)
-
-    return tiv_pos_per_pixel_per_breath, tiv_neg_per_pixel_per_breath
+    rows, cols = np.indices(cumulative_change.shape[1:])
+    change = cumulative_change[to_indices, rows, cols] - cumulative_change[from_indices, rows, cols]
+    return np.where(valid, change, np.nan)
 
 
 def _breathwise_start_indices(
@@ -513,56 +503,6 @@ def _check_output(pendelluft_mean: float) -> None:
         if sys.version_info >= (3, 11):
             error.add_note("This can indicate a problem with the input data or the algorithm itself.")
         raise error
-
-
-def _compute_early_late_inflation(
-    derivative: np.ndarray,
-    t_start_indices: np.ndarray,
-    pixel_start_indices: np.ndarray,
-    pixel_middle_indices: np.ndarray,
-    valid_pixel_mask: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Compute the per-pixel, per-breath impedance increase before and after t_start.
-
-    The early inflation is the summed positive impedance change from the start of the pixel breath until t_start. It is
-    0 for pixels that start inflating after t_start. The late inflation is the summed positive impedance change from
-    t_start until the end of inspiration of the pixel breath.
-
-    Args:
-        derivative (np.ndarray): (T-1, rows, cols) frame-to-frame impedance differences.
-        t_start_indices (np.ndarray): (num_breaths,) per-breath t_start frame indices (float, NaN if invalid).
-        pixel_start_indices (np.ndarray): (num_breaths, rows, cols) per-pixel start indices (float, NaN if invalid).
-        pixel_middle_indices (np.ndarray): (num_breaths, rows, cols) per-pixel end of inspiration indices (float, NaN
-            if invalid).
-        valid_pixel_mask (np.ndarray): (rows, cols) True for pixels that are not all-NaN.
-
-    Returns:
-        tuple: (early_inflation, late_inflation), each (num_breaths, rows, cols), NaN for invalid entries.
-    """
-    # Prepend a zero-row so index t maps to "sum of first t elements" (exclusive end).
-    pos_cumsum = np.concatenate(
-        [np.zeros((1, *derivative.shape[1:])), np.cumsum(np.where(derivative > 0, derivative, 0.0), axis=0)], axis=0
-    )
-
-    t_start = t_start_indices[:, None, None]
-    valid = (
-        valid_pixel_mask
-        & ~np.isnan(t_start)
-        & ~np.isnan(pixel_start_indices)
-        & ~np.isnan(pixel_middle_indices)
-        & (pixel_middle_indices > t_start)
-    )
-
-    # Replace invalid entries by 0 before converting to int; they are set to NaN afterwards.
-    t_start_int = np.where(valid, t_start, 0).astype(int)
-    pixel_start_int = np.minimum(np.where(valid, pixel_start_indices, 0).astype(int), t_start_int)
-    pixel_middle_int = np.where(valid, pixel_middle_indices, 0).astype(int)
-
-    rows, cols = np.indices(derivative.shape[1:])
-    early = pos_cumsum[t_start_int, rows, cols] - pos_cumsum[pixel_start_int, rows, cols]
-    late = pos_cumsum[pixel_middle_int, rows, cols] - pos_cumsum[t_start_int, rows, cols]
-
-    return np.where(valid, early, np.nan), np.where(valid, late, np.nan)
 
 
 def _check_dfric_output(pendelluft_mean: float) -> None:
