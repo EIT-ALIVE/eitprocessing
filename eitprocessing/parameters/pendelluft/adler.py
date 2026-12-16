@@ -5,6 +5,7 @@ from typing import Literal
 import numpy as np
 
 from eitprocessing.datahandling.breath import Breath
+from eitprocessing.datahandling.continuousdata import ContinuousData
 from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.datahandling.pixelmap import PendelluftMap
@@ -92,31 +93,9 @@ class PendelluftAdler:
         pixel_impedance = eit_data.pixel_impedance
         summed_impedance = eit_data.get_summed_impedance()
 
-        # Summed breaths
-        if breaths is None and pixel_breaths is None:
-            bd = breath_detection.BreathDetection()
-            summed_breaths = bd.find_breaths(summed_impedance)
-        elif breaths is None and pixel_breaths is not None:
-            summed_breaths = pixel_breaths
-        else:
-            summed_breaths = breaths
-
-        if len(summed_breaths) < MIN_NUMBER_OF_BREATHS:
-            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
-            raise ValueError(msg)
-
-        # Pixel breaths
-        if pixel_breaths is None:
-            pb = PixelBreath(phase_correction_mode="phase shift")
-            pixel_breaths = pb.find_pixel_breaths(
-                eit_data,
-                summed_impedance,
-                result_label="pixel_breaths_adler",
-            )
-
-        if (lb := len(summed_breaths)) != (lpb := len(pixel_breaths)):
-            msg = f"The number of breaths ({lb}) and number of pixel breaths ({lpb}) do not match."
-            raise ValueError(msg)
+        summed_breaths, pixel_breaths = _get_breaths(
+            eit_data, summed_impedance, breaths, pixel_breaths, pixel_breaths_label="pixel_breaths_adler"
+        )
 
         summed_start_indices = np.searchsorted(eit_data.time, [i.start_time for i in summed_breaths.intervals])
 
@@ -276,31 +255,9 @@ class PendelluftDFRIC:
         pixel_impedance = eit_data.pixel_impedance
         summed_impedance = eit_data.get_summed_impedance()
 
-        # Summed breaths
-        if breaths is None and pixel_breaths is None:
-            bd = breath_detection.BreathDetection()
-            summed_breaths = bd.find_breaths(summed_impedance)
-        elif breaths is None and pixel_breaths is not None:
-            summed_breaths = pixel_breaths
-        else:
-            summed_breaths = breaths
-
-        if len(summed_breaths) < MIN_NUMBER_OF_BREATHS:
-            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
-            raise ValueError(msg)
-
-        # Pixel breaths
-        if pixel_breaths is None:
-            pb = PixelBreath(phase_correction_mode="phase shift")
-            pixel_breaths = pb.find_pixel_breaths(
-                eit_data,
-                summed_impedance,
-                result_label="pixel_breaths_dfric",
-            )
-
-        if (lb := len(summed_breaths)) != (lpb := len(pixel_breaths)):
-            msg = f"The number of breaths ({lb}) and number of pixel breaths ({lpb}) do not match."
-            raise ValueError(msg)
+        summed_breaths, pixel_breaths = _get_breaths(
+            eit_data, summed_impedance, breaths, pixel_breaths, pixel_breaths_label="pixel_breaths_dfric"
+        )
 
         summed_start_indices = np.searchsorted(eit_data.time, [i.start_time for i in summed_breaths.intervals])
 
@@ -377,6 +334,52 @@ class PendelluftDFRIC:
                 values=tuple(PendelluftMap(m) for m in dfric_per_pixel_per_breath),
             ),
         )
+
+
+def _get_breaths(
+    eit_data: EITData,
+    summed_impedance: ContinuousData,
+    breaths: IntervalData | None,
+    pixel_breaths: IntervalData | None,
+    pixel_breaths_label: str,
+) -> tuple[IntervalData, IntervalData]:
+    """Get the global breaths and pixel breaths, determining those that are not provided.
+
+    Args:
+        eit_data (EITData): data to find the pixel breaths in.
+        summed_impedance (ContinuousData): summed impedance to find the global breaths in.
+        breaths (IntervalData | None): pre-determined global breaths; if None, the pixel breaths are used if provided,
+            otherwise they are determined using `BreathDetection()`.
+        pixel_breaths (IntervalData | None): pre-determined pixel breaths; if None, they are determined using
+            `PixelBreath()`.
+        pixel_breaths_label (str): label of the pixel breaths, if they are determined.
+
+    Returns:
+        tuple: (breaths, pixel_breaths).
+
+    Raises:
+        ValueError: if there are fewer than 3 breaths.
+        ValueError: if the number of breaths and pixel breaths do not match.
+    """
+    if breaths is None and pixel_breaths is None:
+        bd = breath_detection.BreathDetection()
+        breaths = bd.find_breaths(summed_impedance)
+    elif breaths is None and pixel_breaths is not None:
+        breaths = pixel_breaths
+
+    if len(breaths) < MIN_NUMBER_OF_BREATHS:
+        msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
+        raise ValueError(msg)
+
+    if pixel_breaths is None:
+        pb = PixelBreath(phase_correction_mode="phase shift")
+        pixel_breaths = pb.find_pixel_breaths(eit_data, summed_impedance, result_label=pixel_breaths_label)
+
+    if (lb := len(breaths)) != (lpb := len(pixel_breaths)):
+        msg = f"The number of breaths ({lb}) and number of pixel breaths ({lpb}) do not match."
+        raise ValueError(msg)
+
+    return breaths, pixel_breaths
 
 
 def _pixel_breath_indices(
