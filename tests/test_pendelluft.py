@@ -176,11 +176,11 @@ def test_adler_total_value(signal_factory: Callable[..., EITData], percentile: f
 
 
 def test_dfric_range():
-    adler._check_dfric_output(0.0)
-    adler._check_dfric_output(1.0)
+    adler._check_output(0.0, max_value=adler.MAX_MEAN_DFRIC_VALUE)
+    adler._check_output(1.0, max_value=adler.MAX_MEAN_DFRIC_VALUE)
     for mean_value in (-0.1, 1.1):
         with pytest.raises(ValueError, match="outside of the range of possible values"):
-            adler._check_dfric_output(mean_value)
+            adler._check_output(mean_value, max_value=adler.MAX_MEAN_DFRIC_VALUE)
 
 
 @pytest.mark.parametrize("percentile", [0, 50, 100])

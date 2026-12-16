@@ -18,7 +18,6 @@ MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MAX_MEAN_PENDELLUFT_VALUE = 0.5
 DEFAULT_EARLY_PENDELLUFT_PERCENTILE = 5.0
 DEFAULT_LATE_PENDELLUFT_PERCENTILE = 95.0
-MIN_MEAN_DFRIC_VALUE = 0.0
 MAX_MEAN_DFRIC_VALUE = 1.0
 MIN_NUMBER_OF_BREATHS = 3
 
@@ -290,7 +289,7 @@ class PendelluftDFRIC:
 
         pendelluft_mean = np.nanmean(dfric_per_breath)
 
-        _check_dfric_output(pendelluft_mean)
+        _check_output(pendelluft_mean, max_value=MAX_MEAN_DFRIC_VALUE)
 
         return _make_result(
             pendelluft_mean,
@@ -524,17 +523,9 @@ def _breathwise_start_indices(
     return np.clip(start_indices, start_global_inspiration_indices, None)
 
 
-def _check_output(pendelluft_mean: float) -> None:
-    if (pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE) or (pendelluft_mean > MAX_MEAN_PENDELLUFT_VALUE):
-        msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
-        error = ValueError(msg)
-        if sys.version_info >= (3, 11):
-            error.add_note("This can indicate a problem with the input data or the algorithm itself.")
-        raise error
-
-
-def _check_dfric_output(pendelluft_mean: float) -> None:
-    if (pendelluft_mean < MIN_MEAN_DFRIC_VALUE) or (pendelluft_mean > MAX_MEAN_DFRIC_VALUE):
+def _check_output(pendelluft_mean: float, max_value: float = MAX_MEAN_PENDELLUFT_VALUE) -> None:
+    """Raise a ValueError if the mean pendelluft value is outside the range from 0 to `max_value`."""
+    if (pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE) or (pendelluft_mean > max_value):
         msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
         error = ValueError(msg)
         if sys.version_info >= (3, 11):
