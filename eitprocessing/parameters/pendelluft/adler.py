@@ -174,9 +174,9 @@ class PendelluftDFRIC:
 
     Pixel breaths can't be determined for the first and last breath, so these are left out of the results.
 
-    The mean pendelluft map is not the mean of the pendelluft maps per breath. Instead, the early and late inflation are
-    averaged over all breaths, after which the ratio is calculated. Because pendelluft is a ratio, the pixel values do
-    not add up to the total pendelluft value.
+    The mean pendelluft map is not the mean of the pendelluft maps per breath. Instead, the early and total inflation
+    are averaged over all breaths, after which the ratio is calculated. Because pendelluft is a ratio, the pixel values
+    do not add up to the total pendelluft value.
 
     Args:
       late_pendelluft_percentile (float): the percentage of pixels that have started inflation at `t_start`
