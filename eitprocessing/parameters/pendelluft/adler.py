@@ -11,7 +11,7 @@ from eitprocessing.datahandling.pixelmap import PendelluftMap
 from eitprocessing.features import breath_detection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_output
+from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MAX_MEAN_ADLER_VALUE = 0.5
@@ -297,9 +297,7 @@ def _get_breaths(
     elif breaths is None and pixel_breaths is not None:
         breaths = pixel_breaths
 
-    if len(breaths) < MIN_NUMBER_OF_BREATHS:
-        msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
-        raise ValueError(msg)
+    _check_number_of_breaths(breaths, MIN_NUMBER_OF_BREATHS)
 
     if pixel_breaths is None:
         pb = PixelBreath(phase_correction_mode="phase shift")

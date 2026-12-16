@@ -8,7 +8,7 @@ from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_output
+from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output
 from eitprocessing.roi import REGION_LABELS, PixelMask, get_geometric_mask
 
 MIN_MEAN_PENDELLUFT_VALUE = -1.0
@@ -82,9 +82,7 @@ class PendelluftCornejo:
           ValueError: if the mean pendelluft value is outside the range of possible values.
         """
         breaths = BreathDetection().find_breaths(eit_data.get_summed_impedance())
-        if len(breaths) < MIN_NUMBER_OF_BREATHS:
-            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
-            raise ValueError(msg)
+        _check_number_of_breaths(breaths, MIN_NUMBER_OF_BREATHS)
 
         shape = eit_data.pixel_impedance.shape[1:]
         roi_regions = {

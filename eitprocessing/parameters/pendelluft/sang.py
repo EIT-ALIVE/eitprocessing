@@ -8,7 +8,7 @@ from eitprocessing.datahandling.pixelmap import PendelluftMap
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_output
+from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
@@ -70,9 +70,7 @@ class PendelluftSang:
 
         # Determine global breath timings for timing reference
         breaths = BreathDetection().find_breaths(summed_impedance)
-        if len(breaths) < MIN_NUMBER_OF_BREATHS:
-            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
-            raise ValueError(msg)
+        _check_number_of_breaths(breaths, MIN_NUMBER_OF_BREATHS)
 
         tiv_i_n = TIV().compute_pixel_parameter(
             eit_data,

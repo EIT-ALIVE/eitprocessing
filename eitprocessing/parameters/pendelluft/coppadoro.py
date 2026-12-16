@@ -10,6 +10,7 @@ from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.datahandling.pixelmap import SignedPendelluftMap
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.parameters.pendelluft import PendelluftResult
+from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 from eitprocessing.roi import get_geometric_mask
 
@@ -74,9 +75,7 @@ class PendelluftCoppadoro:
         summed_impedance = eit_data.get_summed_impedance()
 
         breaths = BreathDetection().find_breaths(summed_impedance)
-        if len(breaths) < MIN_NUMBER_OF_BREATHS:
-            msg = f"Cannot calculate pendelluft with fewer than {MIN_NUMBER_OF_BREATHS} breaths."
-            raise ValueError(msg)
+        _check_number_of_breaths(breaths, MIN_NUMBER_OF_BREATHS)
 
         mask_shape = eit_data.pixel_impedance.shape[1:]
         rois = ["layer 1", "layer 2", "layer 3", "layer 4"]

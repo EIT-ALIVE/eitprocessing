@@ -25,6 +25,13 @@ class PendelluftResult:
     breath_values: IntervalData
 
 
+def _check_number_of_breaths(breaths: IntervalData, min_number: int) -> None:
+    """Raise a ValueError if there are fewer than `min_number` breaths."""
+    if len(breaths) < min_number:
+        msg = f"Cannot calculate pendelluft with fewer than {min_number} breaths."
+        raise ValueError(msg)
+
+
 def _check_output(pendelluft_mean: float, min_value: float, max_value: float | None) -> None:
     """Raise a ValueError if the mean pendelluft value is outside the range of possible values.
 
