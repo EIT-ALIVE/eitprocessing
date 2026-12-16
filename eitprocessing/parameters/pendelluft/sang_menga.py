@@ -58,72 +58,28 @@ class PendelluftSang:
             since the sum of the pixel amplitudes can be more than twice the sum of the pixel TIVs.
 
         """
-        if breaths is not None:
-            msg = "Providing your own breaths is currently not implemented for this algorithm."
-            raise NotImplementedError(msg)
+        breaths, amplitude, tiv = _get_amplitude_and_tiv(eit_data, breaths, pixel_breaths)
 
-        if pixel_breaths is not None:
-            msg = "Providing your own pixel breaths is currently not implemented for this algorithm."
-            raise NotImplementedError(msg)
+        # The pixel pendelluft is the amplitude minus the TIV, divided by the sum of all pixel TIVs
+        pendelluft_per_pixel_per_breath = (amplitude - tiv) / np.nansum(tiv, axis=(1, 2), keepdims=True)
 
-        summed_impedance = eit_data.get_summed_impedance()
+        # Remove first and last breaths
+        pendelluft_per_pixel_per_breath = pendelluft_per_pixel_per_breath[1:-1]
 
-        # Determine global breath timings for timing reference
-        breaths = BreathDetection().find_breaths(summed_impedance)
-        _check_number_of_breaths(breaths, MIN_NUMBER_OF_BREATHS)
-
-        tiv_i_n = TIV().compute_pixel_parameter(
-            eit_data,
-            summed_impedance,
-            tiv_timing="continuous",
-            result_label="tiv_i_n",
-            tiv_method="inspiratory",
-            sequence=None,
-            store=False,
-        )
-
-        tiv_i_n = tiv_i_n.values
-
-        # Calculate amplitude_i_n = impedance difference on pixel i at breath n
-        #          between pixel start and end of inspiration.
-        amplitude_i_n = TIV(pixel_breath=PixelBreath(phase_correction_mode="phase shift")).compute_pixel_parameter(
-            eit_data,
-            summed_impedance,
-            tiv_method="inspiratory",
-            tiv_timing="pixel",
-            result_label="amplitude_i_n",
-            sequence=None,
-            store=False,
-        )
-
-        amplitude_i_n = amplitude_i_n.values
-
-        # Calculate pendelluft = (sum(pixel_amplitude - pixel_tiv) / sum(pixel_tiv)) for every breath
-        pendelluft_n = np.full(len(amplitude_i_n), np.nan)
-        pendelluft_i_n = [np.full_like(tiv, np.nan) for tiv in amplitude_i_n]
-
-        for breath_idx, (pixel_amplitude, pixel_tiv) in enumerate(zip(amplitude_i_n, tiv_i_n, strict=True)):
-            pendelluft_i_n[breath_idx] = (pixel_amplitude - pixel_tiv) / np.nansum(pixel_tiv)
-            pendelluft_n[breath_idx] = np.nansum(pendelluft_i_n[breath_idx])
-
-        pendelluft_i_n = pendelluft_i_n[1:-1]
-        pendelluft_n = pendelluft_n[1:-1]
-
-        # calculate pendelluft mean
-        pendelluft_mean = np.nanmean(pendelluft_n)
-
-        pendelluft_i = np.nanmean(pendelluft_i_n, axis=0)
+        pendelluft_per_breath = np.nansum(pendelluft_per_pixel_per_breath, axis=(1, 2))
+        pendelluft_per_pixel = np.nanmean(pendelluft_per_pixel_per_breath, axis=0)
+        pendelluft_mean = np.nanmean(pendelluft_per_breath)
 
         _check_output(pendelluft_mean, MIN_MEAN_PENDELLUFT_VALUE, max_value=None)
 
         return _make_result(
             mean_value=pendelluft_mean,
-            per_breath=pendelluft_n,
+            per_breath=pendelluft_per_breath,
             intervals=breaths.intervals[1:-1],
             label="sang",
             class_name="PendelluftSang",
-            per_pixel=pendelluft_i,
-            per_pixel_per_breath=pendelluft_i_n,
+            per_pixel=pendelluft_per_pixel,
+            per_pixel_per_breath=pendelluft_per_pixel_per_breath,
         )
 
 
@@ -175,70 +131,85 @@ class PendelluftMenga:
             range of possible values; this indicates a problem with the input data or the algorithm itself.
 
         """
-        if breaths is not None:
-            msg = "Providing your own breaths is currently not implemented for this algorithm."
-            raise NotImplementedError(msg)
+        breaths, amplitude, tiv = _get_amplitude_and_tiv(eit_data, breaths, pixel_breaths)
 
-        if pixel_breaths is not None:
-            msg = "Providing your own pixel breaths is currently not implemented for this algorithm."
-            raise NotImplementedError(msg)
+        # The pixel pendelluft is the amplitude minus the TIV, divided by the sum of all pixel amplitudes
+        pendelluft_per_pixel_per_breath = (amplitude - tiv) / np.nansum(amplitude, axis=(1, 2), keepdims=True)
 
-        summed_impedance = eit_data.get_summed_impedance()
+        # Remove first and last breaths
+        pendelluft_per_pixel_per_breath = pendelluft_per_pixel_per_breath[1:-1]
 
-        # Determine global breath timings for timing reference
-        breaths = BreathDetection().find_breaths(summed_impedance)
-        _check_number_of_breaths(breaths, MIN_NUMBER_OF_BREATHS)
-
-        tiv_i_n = TIV().compute_pixel_parameter(
-            eit_data,
-            summed_impedance,
-            tiv_timing="continuous",
-            result_label="tiv_i_n",
-            tiv_method="inspiratory",
-            sequence=None,
-            store=False,
-        )
-
-        tiv_i_n = tiv_i_n.values
-
-        # Calculate amplitude_i_n = impedance difference on pixel i at breath n
-        #          between pixel start and end of inspiration.
-        amplitude_i_n = TIV(pixel_breath=PixelBreath(phase_correction_mode="phase shift")).compute_pixel_parameter(
-            eit_data,
-            summed_impedance,
-            tiv_method="inspiratory",
-            tiv_timing="pixel",
-            result_label="amplitude_i_n",
-            sequence=None,
-            store=False,
-        )
-
-        amplitude_i_n = amplitude_i_n.values
-
-        # Calculate pendelluft = (sum(pixel_amplitude - pixel_tiv) / sum(pixel_amplitude)) for every breath
-        pendelluft_n = np.full(len(amplitude_i_n), np.nan)
-        pendelluft_i_n = [np.full_like(tiv, np.nan) for tiv in amplitude_i_n]
-
-        for breath_idx, (pixel_amplitude, pixel_tiv) in enumerate(zip(amplitude_i_n, tiv_i_n, strict=True)):
-            pendelluft_i_n[breath_idx] = (pixel_amplitude - pixel_tiv) / np.nansum(pixel_amplitude)
-            pendelluft_n[breath_idx] = np.nansum(pendelluft_i_n[breath_idx])
-
-        pendelluft_i_n = pendelluft_i_n[1:-1]
-        pendelluft_n = pendelluft_n[1:-1]
-
-        # calculate pendelluft mean
-        pendelluft_mean = np.nanmean(pendelluft_n)
-
-        pendelluft_i = np.nanmean(pendelluft_i_n, axis=0)
+        pendelluft_per_breath = np.nansum(pendelluft_per_pixel_per_breath, axis=(1, 2))
+        pendelluft_per_pixel = np.nanmean(pendelluft_per_pixel_per_breath, axis=0)
+        pendelluft_mean = np.nanmean(pendelluft_per_breath)
 
         _check_output(pendelluft_mean, MIN_MEAN_PENDELLUFT_VALUE, MAX_MEAN_MENGA_VALUE)
 
         return _make_result(
             mean_value=pendelluft_mean,
-            per_breath=pendelluft_n,
+            per_breath=pendelluft_per_breath,
             intervals=breaths.intervals[1:-1],
             label="menga",
             class_name="PendelluftMenga",
-            per_pixel=pendelluft_i,
-            per_pixel_per_breath=pendelluft_i_n,
+            per_pixel=pendelluft_per_pixel,
+            per_pixel_per_breath=pendelluft_per_pixel_per_breath,
         )
+
+
+def _get_amplitude_and_tiv(
+    eit_data: EITData,
+    breaths: IntervalData | None,
+    pixel_breaths: IntervalData | None,
+) -> tuple[IntervalData, np.ndarray, np.ndarray]:
+    """Determine the breaths, and the pixel amplitude and pixel TIV for each breath.
+
+    The pixel amplitude is the impedance difference between the start and end of inspiration of the pixel itself. The
+    pixel TIV is the impedance difference between the start and end of inspiration of the global breath.
+
+    Args:
+        eit_data (EITData): data to calculate the amplitudes and TIVs in.
+        breaths (IntervalData | None): not implemented; must be None.
+        pixel_breaths (IntervalData | None): not implemented; must be None.
+
+    Returns:
+        tuple: (breaths, amplitude, tiv), with amplitude and tiv of shape (num_breaths, rows, cols).
+
+    Raises:
+        NotImplementedError: if `breaths` or `pixel_breaths` is provided.
+        ValueError: if there are fewer than 3 breaths.
+    """
+    if breaths is not None:
+        msg = "Providing your own breaths is currently not implemented for this algorithm."
+        raise NotImplementedError(msg)
+
+    if pixel_breaths is not None:
+        msg = "Providing your own pixel breaths is currently not implemented for this algorithm."
+        raise NotImplementedError(msg)
+
+    summed_impedance = eit_data.get_summed_impedance()
+
+    # Determine global breath timings for timing reference
+    breaths = BreathDetection().find_breaths(summed_impedance)
+    _check_number_of_breaths(breaths, MIN_NUMBER_OF_BREATHS)
+
+    tiv = TIV().compute_pixel_parameter(
+        eit_data,
+        summed_impedance,
+        tiv_timing="continuous",
+        result_label="tiv_i_n",
+        tiv_method="inspiratory",
+        sequence=None,
+        store=False,
+    )
+
+    amplitude = TIV(pixel_breath=PixelBreath(phase_correction_mode="phase shift")).compute_pixel_parameter(
+        eit_data,
+        summed_impedance,
+        tiv_method="inspiratory",
+        tiv_timing="pixel",
+        result_label="amplitude_i_n",
+        sequence=None,
+        store=False,
+    )
+
+    return breaths, np.asarray(amplitude.values), np.asarray(tiv.values)
