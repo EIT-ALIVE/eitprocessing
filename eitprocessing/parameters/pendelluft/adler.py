@@ -48,6 +48,8 @@ class PendelluftAdler:
       - calculate the total pendelluft value as the ratio between the summed decrease in impedance and the summed total
         change in impedance during inspiration.
 
+    Adler et al. refer to the pendelluft value as the fraction of reverse impedance change (FRIC).
+
     Pixel breaths can't be determined for the first and last breath, so these are left out of the results.
 
     The mean pendelluft map is not the mean of the pendelluft maps per breath. Instead, the decrease and increase of
