@@ -50,6 +50,7 @@ nav:
         - examples/notebooks/test_ratedetection.ipynb
         - examples/notebooks/test_plot_filter_results.ipynb
         - examples/notebooks/test_watershed.ipynb
+        - examples/notebooks/pendelluft.ipynb
   - API Documentation:
       - api/loading.md
       - Data Containers:
@@ -76,9 +77,12 @@ nav:
         - PixelMaskCollection: api/roi/pixelmaskcollection.md
         - TIV and amplitude lung space: api/roi/tivlungspace.md
         - Watershed lung space: api/roi/watershed.md
-      - api/parameters.md
-      - api/categories.md
-      - api/mixins.md
+      - Parameters:
+        - Pendelluft: api/parameters/pendelluft.md
+        - api/parameters.md
+      - Other:
+        - api/categories.md
+        - api/mixins.md
       - Plotting:
         - Rate Detection: api/plotting/rate_detection.md
         - PixelMap: api/plotting/pixelmap.md
