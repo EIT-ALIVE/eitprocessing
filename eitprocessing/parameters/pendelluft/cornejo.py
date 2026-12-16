@@ -5,10 +5,9 @@ import numpy as np
 from numpy import typing as npt
 
 from eitprocessing.datahandling.eitdata import EITData
-from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output
+from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output, _make_result
 from eitprocessing.roi import REGION_LABELS, PixelMask, get_geometric_mask
 
 MIN_MEAN_PENDELLUFT_VALUE = -1.0
@@ -123,16 +122,12 @@ class PendelluftCornejo:
         mean_pendelluft_value = np.mean(pendelluft_values)
         _check_output(mean_pendelluft_value, MIN_MEAN_PENDELLUFT_VALUE, MAX_MEAN_PENDELLUFT_VALUE)
 
-        return PendelluftResult(
+        return _make_result(
             mean_value=mean_pendelluft_value,
-            breath_values=IntervalData(
-                label="pendelluft_cornejo_values",
-                name="Pendelluft values per breath as determined by PendelluftCornejo",
-                unit="",
-                category="pendelluft",
-                intervals=breaths.intervals[1:-1],
-                values=pendelluft_values,
-            ),
+            per_breath=pendelluft_values,
+            intervals=breaths.intervals[1:-1],
+            label="cornejo",
+            class_name="PendelluftCornejo",
         )
 
 

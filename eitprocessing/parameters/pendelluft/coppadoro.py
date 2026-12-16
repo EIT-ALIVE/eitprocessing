@@ -10,7 +10,7 @@ from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.datahandling.pixelmap import SignedPendelluftMap
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths
+from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _make_result
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 from eitprocessing.roi import get_geometric_mask
 
@@ -96,31 +96,17 @@ class PendelluftCoppadoro:
         mean_pendelluft_value = np.mean(pendelluft_values)
 
         pixelwise_ric, _ = _pixelwise_reverse_impedance_change(breaths, eit_data)
-        maps = tuple(
-            SignedPendelluftMap(map_ / tiv)
-            for map_, tiv in zip(pixelwise_ric, tiv_global_n.values[1:].tolist(), strict=True)
-        )
-        mean_map = SignedPendelluftMap(np.mean([map_.values for map_ in maps], axis=0))
+        maps = [map_ / tiv for map_, tiv in zip(pixelwise_ric, tiv_global_n.values[1:].tolist(), strict=True)]
 
-        return PendelluftResult(
+        return _make_result(
             mean_value=mean_pendelluft_value,
-            breath_values=IntervalData(
-                label="pendelluft_coppadoro_values",
-                name="Pendelluft values per breath as determined by PendelluftCoppadoro",
-                unit="",
-                category="pendelluft",
-                intervals=valid_breaths.intervals,
-                values=pendelluft_values,
-            ),
-            breath_maps=IntervalData(
-                label="pendelluft_coppadoro_maps",
-                name="Pendelluft pixel maps as determined by PendelluftCoppadoro",
-                unit="",
-                category="pendelluft",
-                intervals=valid_breaths.intervals,
-                values=maps,
-            ),
-            mean_map=mean_map,
+            per_breath=pendelluft_values,
+            intervals=valid_breaths.intervals,
+            label="coppadoro",
+            class_name="PendelluftCoppadoro",
+            per_pixel=np.mean(maps, axis=0),
+            per_pixel_per_breath=maps,
+            map_type=SignedPendelluftMap,
         )
 
 

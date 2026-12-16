@@ -7,11 +7,10 @@ from eitprocessing.datahandling.breath import Breath
 from eitprocessing.datahandling.continuousdata import ContinuousData
 from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
-from eitprocessing.datahandling.pixelmap import PendelluftMap
 from eitprocessing.features import breath_detection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output
+from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output, _make_result
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MAX_MEAN_ADLER_VALUE = 0.5
@@ -131,13 +130,13 @@ class PendelluftAdler:
         _check_output(pendelluft_mean, MIN_MEAN_PENDELLUFT_VALUE, MAX_MEAN_ADLER_VALUE)
 
         return _make_result(
-            pendelluft_mean,
-            pendelluft_per_breath,
-            pendelluft_per_pixel,
-            pendelluft_per_pixel_per_breath,
+            mean_value=pendelluft_mean,
+            per_breath=pendelluft_per_breath,
             intervals=global_breaths.intervals[1:-1],
             label="adler",
             class_name="PendelluftAdler",
+            per_pixel=pendelluft_per_pixel,
+            per_pixel_per_breath=pendelluft_per_pixel_per_breath,
         )
 
 
@@ -256,13 +255,13 @@ class PendelluftDFRIC:
         _check_output(pendelluft_mean, MIN_MEAN_PENDELLUFT_VALUE, MAX_MEAN_DFRIC_VALUE)
 
         return _make_result(
-            pendelluft_mean,
-            pendelluft_per_breath,
-            pendelluft_per_pixel,
-            pendelluft_per_pixel_per_breath,
+            mean_value=pendelluft_mean,
+            per_breath=pendelluft_per_breath,
             intervals=global_breaths.intervals[1:-1],
             label="dfric",
             class_name="PendelluftDFRIC",
+            per_pixel=pendelluft_per_pixel,
+            per_pixel_per_breath=pendelluft_per_pixel_per_breath,
         )
 
 
@@ -405,51 +404,6 @@ def _ratios(numerator: np.ndarray, denominator: np.ndarray) -> tuple[np.ndarray,
     per_breath = np.nansum(numerator, axis=(1, 2)) / np.nansum(denominator, axis=(1, 2))
     per_pixel = np.nanmean(numerator, axis=0) / np.nanmean(denominator, axis=0)
     return per_pixel_per_breath, per_breath, per_pixel
-
-
-def _make_result(
-    mean_value: float,
-    per_breath: np.ndarray,
-    per_pixel: np.ndarray,
-    per_pixel_per_breath: np.ndarray,
-    intervals: list,
-    label: str,
-    class_name: str,
-) -> PendelluftResult:
-    """Collect the pendelluft values and maps in a PendelluftResult.
-
-    Args:
-        mean_value (float): mean pendelluft value.
-        per_breath (np.ndarray): (num_breaths,) pendelluft value per breath.
-        per_pixel (np.ndarray): (rows, cols) mean pendelluft map.
-        per_pixel_per_breath (np.ndarray): (num_breaths, rows, cols) pendelluft map per breath.
-        intervals (list): intervals of the breaths.
-        label (str): short name of the method, used in the labels.
-        class_name (str): name of the class, used in the names.
-
-    Returns:
-        PendelluftResult object.
-    """
-    return PendelluftResult(
-        mean_value=mean_value,
-        breath_values=IntervalData(
-            label=f"pendelluft_{label}_values",
-            name=f"Pendelluft values as determined by {class_name}",
-            unit="",
-            category="pendelluft",
-            intervals=intervals,
-            values=per_breath,
-        ),
-        mean_map=PendelluftMap(per_pixel),
-        breath_maps=IntervalData(
-            label=f"pendelluft_{label}_maps",
-            name=f"Pendelluft maps as determined by {class_name}",
-            unit="",
-            category="pendelluft",
-            intervals=intervals,
-            values=tuple(PendelluftMap(m) for m in per_pixel_per_breath),
-        ),
-    )
 
 
 def _t_start_indices(

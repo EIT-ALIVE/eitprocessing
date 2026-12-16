@@ -4,11 +4,10 @@ import numpy as np
 
 from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
-from eitprocessing.datahandling.pixelmap import PendelluftMap
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output
+from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output, _make_result
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
@@ -122,23 +121,12 @@ class PendelluftMenga:
 
         _check_output(pendelluft_mean, MIN_MEAN_PENDELLUFT_VALUE, MAX_MEAN_PENDELLUFT_VALUE)
 
-        return PendelluftResult(
+        return _make_result(
             mean_value=pendelluft_mean,
-            breath_values=IntervalData(
-                label="pendelluft_menga_values",
-                name="Pendelluft values per breath as determined by PendelluftMenga",
-                unit="",
-                category="pendelluft",
-                intervals=breaths.intervals[1:-1],
-                values=pendelluft_n,
-            ),
-            mean_map=PendelluftMap(pendelluft_i),
-            breath_maps=IntervalData(
-                label="pendelluft_menga_maps",
-                name="Pendelluft pixel maps as determined by PendelluftMenga",
-                unit="",
-                category="pendelluft",
-                intervals=breaths.intervals[1:-1],
-                values=tuple(PendelluftMap(m) for m in pendelluft_i_n),
-            ),
+            per_breath=pendelluft_n,
+            intervals=breaths.intervals[1:-1],
+            label="menga",
+            class_name="PendelluftMenga",
+            per_pixel=pendelluft_i,
+            per_pixel_per_breath=pendelluft_i_n,
         )

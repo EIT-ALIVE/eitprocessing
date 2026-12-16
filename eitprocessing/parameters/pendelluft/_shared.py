@@ -1,6 +1,8 @@
 import sys
 from dataclasses import dataclass
 
+import numpy as np
+
 from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.datahandling.pixelmap import PendelluftMap, SignedPendelluftMap
 
@@ -46,3 +48,56 @@ def _check_output(pendelluft_mean: float, min_value: float, max_value: float | N
         if sys.version_info >= (3, 11):
             error.add_note("This can indicate a problem with the input data or the algorithm itself.")
         raise error
+
+
+def _make_result(
+    *,
+    mean_value: float,
+    per_breath: np.ndarray,
+    intervals: list,
+    label: str,
+    class_name: str,
+    per_pixel: np.ndarray | None = None,
+    per_pixel_per_breath: np.ndarray | list[np.ndarray] | None = None,
+    map_type: type[PendelluftMap | SignedPendelluftMap] = PendelluftMap,
+) -> PendelluftResult:
+    """Collect the pendelluft values and maps in a PendelluftResult.
+
+    Args:
+        mean_value (float): mean pendelluft value.
+        per_breath (np.ndarray): (num_breaths,) pendelluft value per breath.
+        intervals (list): intervals of the breaths.
+        label (str): short name of the method, used in the labels.
+        class_name (str): name of the class, used in the names.
+        per_pixel (np.ndarray | None): (rows, cols) mean pendelluft map, or None if the method has no maps.
+        per_pixel_per_breath (np.ndarray | list[np.ndarray] | None): (num_breaths, rows, cols) pendelluft map per
+            breath, or None if the method has no maps.
+        map_type (type): pixel map class of the maps.
+
+    Returns:
+        PendelluftResult object.
+    """
+    breath_values = IntervalData(
+        label=f"pendelluft_{label}_values",
+        name=f"Pendelluft values per breath as determined by {class_name}",
+        unit="",
+        category="pendelluft",
+        intervals=intervals,
+        values=per_breath,
+    )
+    if per_pixel is None or per_pixel_per_breath is None:
+        return PendelluftResult(mean_value=mean_value, breath_values=breath_values)
+
+    return PendelluftResult(
+        mean_value=mean_value,
+        breath_values=breath_values,
+        mean_map=map_type(per_pixel),
+        breath_maps=IntervalData(
+            label=f"pendelluft_{label}_maps",
+            name=f"Pendelluft pixel maps as determined by {class_name}",
+            unit="",
+            category="pendelluft",
+            intervals=intervals,
+            values=tuple(map_type(m) for m in per_pixel_per_breath),
+        ),
+    )

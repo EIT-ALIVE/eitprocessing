@@ -276,6 +276,18 @@ def test_excluded_breaths(simple_signal: EITData, method: type, n_excluded: int)
 
 
 @pytest.mark.parametrize("method", ALL_METHODS)
+def test_result_names(simple_signal: EITData, method: type):
+    result = method().apply(simple_signal)
+    label = method.__name__.removeprefix("Pendelluft").lower()
+
+    assert result.breath_values.label == f"pendelluft_{label}_values"
+    assert result.breath_values.name == f"Pendelluft values per breath as determined by {method.__name__}"
+    if method is not PendelluftCornejo:
+        assert result.breath_maps.label == f"pendelluft_{label}_maps"
+        assert result.breath_maps.name == f"Pendelluft pixel maps as determined by {method.__name__}"
+
+
+@pytest.mark.parametrize("method", ALL_METHODS)
 def test_too_few_breaths_raises(signal_factory: Callable[..., EITData], method: type):
     signal = signal_factory(14, 10 / MINUTE, [[-0.75], [-0.25], [0.25], [0.75]], sample_frequency=20)
     assert len(BreathDetection().find_breaths(signal.get_summed_impedance())) == 1
