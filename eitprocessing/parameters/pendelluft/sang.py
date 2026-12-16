@@ -10,7 +10,6 @@ from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
 from eitprocessing.parameters.tidal_impedance_variation import TIV
-from eitprocessing.utils import make_capture
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MIN_NUMBER_OF_BREATHS = 3
@@ -40,7 +39,6 @@ class PendelluftSang:
         eit_data: EITData,
         breaths: IntervalData | None = None,
         pixel_breaths: IntervalData | None = None,
-        captures: dict | None = None,
     ) -> PendelluftResult:
         """Calculate the pendelluft following Sang et al.
 
@@ -48,7 +46,6 @@ class PendelluftSang:
           eit_data (EITData): data to calculate the pendelluft values in.
           breaths (IntervalData): not implemented; breaths are always determined using `BreathDetection()`.
           pixel_breaths (IntervalData): not implemented; pixel breaths are always determined using `PixelBreath()`.
-          captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
           PendelluftResult object.
@@ -61,8 +58,6 @@ class PendelluftSang:
             since the sum of the pixel amplitudes can be more than twice the sum of the pixel TIVs.
 
         """
-        capture = make_capture(captures)
-
         if breaths is not None:
             msg = "Providing your own breaths is currently not implemented for this algorithm."
             raise NotImplementedError(msg)
@@ -120,8 +115,6 @@ class PendelluftSang:
         pendelluft_mean = np.nanmean(pendelluft_n)
 
         pendelluft_i = np.nanmean(pendelluft_i_n, axis=0)
-
-        capture("pendelluft_i", pendelluft_i)
 
         _check_output(pendelluft_mean)
 

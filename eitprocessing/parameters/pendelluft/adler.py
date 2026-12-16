@@ -12,7 +12,6 @@ from eitprocessing.datahandling.pixelmap import PendelluftMap
 from eitprocessing.features import breath_detection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.utils import make_capture
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
 MAX_MEAN_ADLER_VALUE = 0.5
@@ -66,7 +65,6 @@ class PendelluftAdler:
         eit_data: EITData,
         breaths: IntervalData | None = None,
         pixel_breaths: IntervalData | None = None,
-        captures: dict | None = None,
     ) -> PendelluftResult:
         """Calculate pendelluft (FRIC) following Adler et al.
 
@@ -76,7 +74,6 @@ class PendelluftAdler:
             be used or will be determined using `BreathDetection()`. The breaths should match the pixel breaths.
           pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
             using `PixelBreath()`.
-          captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
           PendelluftResult object.
@@ -87,8 +84,6 @@ class PendelluftAdler:
           ValueError: if the resulting mean pendelluft value is outside the range (0.0, 0.5), which is outside of the
             range of possible values; this indicates a problem with the input data or the algorithm itself.
         """
-        capture = make_capture(captures)
-
         pixel_impedance = eit_data.pixel_impedance
         summed_impedance = eit_data.get_summed_impedance()
 
@@ -128,18 +123,6 @@ class PendelluftAdler:
         pendelluft_per_pixel_per_breath, pendelluft_per_breath, pendelluft_per_pixel = _ratios(
             deflation, inflation + deflation
         )
-
-        # PS: we should think about a good system for storing intermediate
-        # results. Maybe something similar to how we use capture for plotting? Make
-        # an IO-specific class that handles saving results?
-
-        # Store captures for visualization/debugging
-        capture("filtered_global", summed_impedance)
-        capture("start_global_inspiration_indices", global_start_indices)
-        capture("eit_data", eit_data)
-        capture("pixel_impedance_derivative", pixel_impedance_derivative)
-        capture("quarter_index", len(summed_impedance.time) // 4)
-        capture("FRIC_i", pendelluft_per_pixel)
 
         pendelluft_mean = np.nanmean(pendelluft_per_breath)
 
@@ -204,7 +187,6 @@ class PendelluftDFRIC:
         eit_data: EITData,
         breaths: IntervalData | None = None,
         pixel_breaths: IntervalData | None = None,
-        captures: dict | None = None,
     ) -> PendelluftResult:
         """Calculate pendelluft as the destination FRIC (dFRIC).
 
@@ -214,7 +196,6 @@ class PendelluftDFRIC:
             be used or will be determined using `BreathDetection()`. The breaths should match the pixel breaths.
           pixel_breaths (IntervalData): optional; pre-determined pixel-breaths; if not provided, will be determined
             using `PixelBreath()`.
-          captures (dict): Dictionary to store captures for visualization/debugging.
 
         Returns:
           PendelluftResult object.
@@ -225,8 +206,6 @@ class PendelluftDFRIC:
           ValueError: if the resulting mean pendelluft value is outside the range 0 to 1, which is outside of the
             range of possible values; this indicates a problem with the input data or the algorithm itself.
         """
-        capture = make_capture(captures)
-
         pixel_impedance = eit_data.pixel_impedance
         summed_impedance = eit_data.get_summed_impedance()
 
@@ -269,18 +248,6 @@ class PendelluftDFRIC:
             early_inflation,
             early_inflation + late_inflation,
         )
-
-        # PS: we should think about a good system for storing intermediate
-        # results. Maybe something similar to how we use capture for plotting? Make
-        # an IO-specific class that handles saving results?
-
-        # Store captures for visualization/debugging
-        capture("filtered_global", summed_impedance)
-        capture("start_global_inspiration_indices", global_start_indices)
-        capture("eit_data", eit_data)
-        capture("pixel_impedance_derivative", pixel_impedance_derivative)
-        capture("quarter_index", len(summed_impedance.time) // 4)
-        capture("dFRIC_i", pendelluft_per_pixel)
 
         pendelluft_mean = np.nanmean(pendelluft_per_breath)
 
