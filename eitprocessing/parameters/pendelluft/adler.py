@@ -126,18 +126,10 @@ class PendelluftAdler:
             cumulative_decrease, t_start_indices, pixel_middle_indices, valid
         )
 
-        # Calculate FRIC_n per breath: TIV_negative_n / (TIV_positive_n + TIV_negative_n)
-        fric_per_pixel_per_breath = tiv_neg_per_pixel_per_breath / (
-            tiv_pos_per_pixel_per_breath + tiv_neg_per_pixel_per_breath
+        # FRIC is the negative TIV divided by the sum of the positive and negative TIV
+        fric_per_pixel_per_breath, fric_per_breath, fric_per_pixel = _ratios(
+            tiv_neg_per_pixel_per_breath, tiv_pos_per_pixel_per_breath + tiv_neg_per_pixel_per_breath
         )
-
-        tiv_pos_per_breath = np.nansum(tiv_pos_per_pixel_per_breath, axis=(1, 2))
-        tiv_neg_per_breath = np.nansum(tiv_neg_per_pixel_per_breath, axis=(1, 2))
-        fric_per_breath = tiv_neg_per_breath / (tiv_pos_per_breath + tiv_neg_per_breath)
-
-        tiv_pos_per_pixel = np.nanmean(tiv_pos_per_pixel_per_breath, axis=0)
-        tiv_neg_per_pixel = np.nanmean(tiv_neg_per_pixel_per_breath, axis=0)
-        fric_per_pixel = tiv_neg_per_pixel / (tiv_pos_per_pixel + tiv_neg_per_pixel)
 
         # PS: we should think about a good system for storing intermediate
         # results. Maybe something similar to how we use capture for plotting? Make
@@ -155,25 +147,14 @@ class PendelluftAdler:
 
         _check_output(pendelluft_mean)
 
-        return PendelluftResult(
-            mean_value=pendelluft_mean,
-            breath_values=IntervalData(
-                label="pendelluft_adler_values",
-                name="Pendelluft values as determined by PendelluftAdler",
-                unit="",
-                category="pendelluft",
-                intervals=summed_breaths.intervals[1:-1],
-                values=fric_per_breath,
-            ),
-            mean_map=PendelluftMap(fric_per_pixel),
-            breath_maps=IntervalData(
-                label="pendelluft_adler_maps",
-                name="Pendelluft maps as determined by PendelluftAdler",
-                unit="",
-                category="pendelluft",
-                intervals=summed_breaths.intervals[1:-1],
-                values=tuple(PendelluftMap(m) for m in fric_per_pixel_per_breath),
-            ),
+        return _make_result(
+            pendelluft_mean,
+            fric_per_breath,
+            fric_per_pixel,
+            fric_per_pixel_per_breath,
+            intervals=summed_breaths.intervals[1:-1],
+            label="adler",
+            class_name="PendelluftAdler",
         )
 
 
@@ -289,18 +270,11 @@ class PendelluftDFRIC:
             cumulative_increase, t_start_indices, pixel_middle_indices, valid
         )
 
-        total_inflation_per_pixel_per_breath = (
-            early_inflation_per_pixel_per_breath + late_inflation_per_pixel_per_breath
+        # dFRIC is the early inflation divided by the sum of the early and late inflation
+        dfric_per_pixel_per_breath, dfric_per_breath, dfric_per_pixel = _ratios(
+            early_inflation_per_pixel_per_breath,
+            early_inflation_per_pixel_per_breath + late_inflation_per_pixel_per_breath,
         )
-        dfric_per_pixel_per_breath = early_inflation_per_pixel_per_breath / total_inflation_per_pixel_per_breath
-
-        early_inflation_per_breath = np.nansum(early_inflation_per_pixel_per_breath, axis=(1, 2))
-        total_inflation_per_breath = np.nansum(total_inflation_per_pixel_per_breath, axis=(1, 2))
-        dfric_per_breath = early_inflation_per_breath / total_inflation_per_breath
-
-        early_inflation_per_pixel = np.nanmean(early_inflation_per_pixel_per_breath, axis=0)
-        late_inflation_per_pixel = np.nanmean(late_inflation_per_pixel_per_breath, axis=0)
-        dfric_per_pixel = early_inflation_per_pixel / (early_inflation_per_pixel + late_inflation_per_pixel)
 
         # PS: we should think about a good system for storing intermediate
         # results. Maybe something similar to how we use capture for plotting? Make
@@ -318,25 +292,14 @@ class PendelluftDFRIC:
 
         _check_dfric_output(pendelluft_mean)
 
-        return PendelluftResult(
-            mean_value=pendelluft_mean,
-            breath_values=IntervalData(
-                label="pendelluft_dfric_values",
-                name="Pendelluft values as determined by PendelluftDFRIC",
-                unit="",
-                category="pendelluft",
-                intervals=summed_breaths.intervals[1:-1],
-                values=dfric_per_breath,
-            ),
-            mean_map=PendelluftMap(dfric_per_pixel),
-            breath_maps=IntervalData(
-                label="pendelluft_dfric_maps",
-                name="Pendelluft maps as determined by PendelluftDFRIC",
-                unit="",
-                category="pendelluft",
-                intervals=summed_breaths.intervals[1:-1],
-                values=tuple(PendelluftMap(m) for m in dfric_per_pixel_per_breath),
-            ),
+        return _make_result(
+            pendelluft_mean,
+            dfric_per_breath,
+            dfric_per_pixel,
+            dfric_per_pixel_per_breath,
+            intervals=summed_breaths.intervals[1:-1],
+            label="dfric",
+            class_name="PendelluftDFRIC",
         )
 
 
@@ -461,6 +424,71 @@ def _change_between(
     rows, cols = np.indices(cumulative_change.shape[1:])
     change = cumulative_change[to_indices, rows, cols] - cumulative_change[from_indices, rows, cols]
     return np.where(valid, change, np.nan)
+
+
+def _ratios(numerator: np.ndarray, denominator: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute the pendelluft ratio per pixel per breath, per breath and per pixel.
+
+    Per breath, the numerator and denominator are summed over all pixels before dividing. Per pixel, they are averaged
+    over all breaths before dividing.
+
+    Args:
+        numerator (np.ndarray): (num_breaths, rows, cols) numerator of the ratio, NaN for invalid entries.
+        denominator (np.ndarray): (num_breaths, rows, cols) denominator of the ratio, NaN for invalid entries.
+
+    Returns:
+        tuple: (per_pixel_per_breath, per_breath, per_pixel), with shapes (num_breaths, rows, cols), (num_breaths,) and
+            (rows, cols).
+    """
+    per_pixel_per_breath = numerator / denominator
+    per_breath = np.nansum(numerator, axis=(1, 2)) / np.nansum(denominator, axis=(1, 2))
+    per_pixel = np.nanmean(numerator, axis=0) / np.nanmean(denominator, axis=0)
+    return per_pixel_per_breath, per_breath, per_pixel
+
+
+def _make_result(
+    mean_value: float,
+    per_breath: np.ndarray,
+    per_pixel: np.ndarray,
+    per_pixel_per_breath: np.ndarray,
+    intervals: list,
+    label: str,
+    class_name: str,
+) -> PendelluftResult:
+    """Collect the pendelluft values and maps in a PendelluftResult.
+
+    Args:
+        mean_value (float): mean pendelluft value.
+        per_breath (np.ndarray): (num_breaths,) pendelluft value per breath.
+        per_pixel (np.ndarray): (rows, cols) mean pendelluft map.
+        per_pixel_per_breath (np.ndarray): (num_breaths, rows, cols) pendelluft map per breath.
+        intervals (list): intervals of the breaths.
+        label (str): short name of the method, used in the labels.
+        class_name (str): name of the class, used in the names.
+
+    Returns:
+        PendelluftResult object.
+    """
+    return PendelluftResult(
+        mean_value=mean_value,
+        breath_values=IntervalData(
+            label=f"pendelluft_{label}_values",
+            name=f"Pendelluft values as determined by {class_name}",
+            unit="",
+            category="pendelluft",
+            intervals=intervals,
+            values=per_breath,
+        ),
+        mean_map=PendelluftMap(per_pixel),
+        breath_maps=IntervalData(
+            label=f"pendelluft_{label}_maps",
+            name=f"Pendelluft maps as determined by {class_name}",
+            unit="",
+            category="pendelluft",
+            intervals=intervals,
+            values=tuple(PendelluftMap(m) for m in per_pixel_per_breath),
+        ),
+    )
 
 
 def _breathwise_start_indices(
