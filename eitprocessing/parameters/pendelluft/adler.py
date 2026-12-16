@@ -15,7 +15,7 @@ from eitprocessing.parameters.pendelluft import PendelluftResult
 from eitprocessing.utils import make_capture
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
-MAX_MEAN_PENDELLUFT_VALUE = 0.5
+MAX_MEAN_ADLER_VALUE = 0.5
 DEFAULT_EARLY_PENDELLUFT_PERCENTILE = 5.0
 DEFAULT_LATE_PENDELLUFT_PERCENTILE = 95.0
 MAX_MEAN_DFRIC_VALUE = 1.0
@@ -92,18 +92,21 @@ class PendelluftAdler:
         pixel_impedance = eit_data.pixel_impedance
         summed_impedance = eit_data.get_summed_impedance()
 
-        summed_breaths, pixel_breaths = _get_breaths(
+        global_breaths, pixel_breaths = _get_breaths(
             eit_data, summed_impedance, breaths, pixel_breaths, pixel_breaths_label="pixel_breaths_adler"
         )
 
-        summed_start_indices = np.searchsorted(eit_data.time, [i.start_time for i in summed_breaths.intervals])
+        global_start_indices = np.searchsorted(eit_data.time, [i.start_time for i in global_breaths.intervals])
 
         pixel_start_indices, pixel_middle_indices = _pixel_breath_indices(pixel_breaths.values, eit_data.time)
 
-        t_start_indices = _breathwise_start_indices(
+        # t_start is the time at which the first pixels have started inflating, but not later than the global start
+        t_start_indices = _t_start_indices(
             pixel_start_indices,
-            summed_start_indices,
+            global_start_indices,
             percentile=self.early_pendelluft_percentile,
+            method="lower",
+            clip="later",
         )
 
         # Remove first and last breaths
@@ -118,16 +121,12 @@ class PendelluftAdler:
         cumulative_increase = _cumulative_increase(pixel_impedance_derivative)
         cumulative_decrease = _cumulative_increase(-pixel_impedance_derivative)
 
-        tiv_pos_per_pixel_per_breath = _change_between(
-            cumulative_increase, t_start_indices, pixel_middle_indices, valid
-        )
-        tiv_neg_per_pixel_per_breath = _change_between(
-            cumulative_decrease, t_start_indices, pixel_middle_indices, valid
-        )
+        inflation = _change_between(cumulative_increase, t_start_indices, pixel_middle_indices, valid)
+        deflation = _change_between(cumulative_decrease, t_start_indices, pixel_middle_indices, valid)
 
-        # FRIC is the negative TIV divided by the sum of the positive and negative TIV
-        fric_per_pixel_per_breath, fric_per_breath, fric_per_pixel = _ratios(
-            tiv_neg_per_pixel_per_breath, tiv_pos_per_pixel_per_breath + tiv_neg_per_pixel_per_breath
+        # FRIC is the deflation divided by the sum of the inflation and deflation
+        pendelluft_per_pixel_per_breath, pendelluft_per_breath, pendelluft_per_pixel = _ratios(
+            deflation, inflation + deflation
         )
 
         # PS: we should think about a good system for storing intermediate
@@ -136,22 +135,22 @@ class PendelluftAdler:
 
         # Store captures for visualization/debugging
         capture("filtered_global", summed_impedance)
-        capture("start_global_inspiration_indices", summed_start_indices)
+        capture("start_global_inspiration_indices", global_start_indices)
         capture("eit_data", eit_data)
         capture("pixel_impedance_derivative", pixel_impedance_derivative)
         capture("quarter_index", len(summed_impedance.time) // 4)
-        capture("FRIC_i", fric_per_pixel)
+        capture("FRIC_i", pendelluft_per_pixel)
 
-        pendelluft_mean = np.nanmean(fric_per_breath)
+        pendelluft_mean = np.nanmean(pendelluft_per_breath)
 
         _check_output(pendelluft_mean)
 
         return _make_result(
             pendelluft_mean,
-            fric_per_breath,
-            fric_per_pixel,
-            fric_per_pixel_per_breath,
-            intervals=summed_breaths.intervals[1:-1],
+            pendelluft_per_breath,
+            pendelluft_per_pixel,
+            pendelluft_per_pixel_per_breath,
+            intervals=global_breaths.intervals[1:-1],
             label="adler",
             class_name="PendelluftAdler",
         )
@@ -231,18 +230,18 @@ class PendelluftDFRIC:
         pixel_impedance = eit_data.pixel_impedance
         summed_impedance = eit_data.get_summed_impedance()
 
-        summed_breaths, pixel_breaths = _get_breaths(
+        global_breaths, pixel_breaths = _get_breaths(
             eit_data, summed_impedance, breaths, pixel_breaths, pixel_breaths_label="pixel_breaths_dfric"
         )
 
-        summed_start_indices = np.searchsorted(eit_data.time, [i.start_time for i in summed_breaths.intervals])
+        global_start_indices = np.searchsorted(eit_data.time, [i.start_time for i in global_breaths.intervals])
 
         pixel_start_indices, pixel_middle_indices = _pixel_breath_indices(pixel_breaths.values, eit_data.time)
 
         # t_start is the time at which most pixels have started inflating, but not earlier than the global start
-        t_start_indices = _breathwise_start_indices(
+        t_start_indices = _t_start_indices(
             pixel_start_indices,
-            summed_start_indices,
+            global_start_indices,
             percentile=self.late_pendelluft_percentile,
             method="higher",
             clip="earlier",
@@ -262,17 +261,13 @@ class PendelluftDFRIC:
 
         # Pixels that start inflating after t_start have no early inflation
         early_start_indices = np.minimum(pixel_start_indices, t_start_indices)
-        early_inflation_per_pixel_per_breath = _change_between(
-            cumulative_increase, early_start_indices, t_start_indices, valid
-        )
-        late_inflation_per_pixel_per_breath = _change_between(
-            cumulative_increase, t_start_indices, pixel_middle_indices, valid
-        )
+        early_inflation = _change_between(cumulative_increase, early_start_indices, t_start_indices, valid)
+        late_inflation = _change_between(cumulative_increase, t_start_indices, pixel_middle_indices, valid)
 
         # dFRIC is the early inflation divided by the sum of the early and late inflation
-        dfric_per_pixel_per_breath, dfric_per_breath, dfric_per_pixel = _ratios(
-            early_inflation_per_pixel_per_breath,
-            early_inflation_per_pixel_per_breath + late_inflation_per_pixel_per_breath,
+        pendelluft_per_pixel_per_breath, pendelluft_per_breath, pendelluft_per_pixel = _ratios(
+            early_inflation,
+            early_inflation + late_inflation,
         )
 
         # PS: we should think about a good system for storing intermediate
@@ -281,22 +276,22 @@ class PendelluftDFRIC:
 
         # Store captures for visualization/debugging
         capture("filtered_global", summed_impedance)
-        capture("start_global_inspiration_indices", summed_start_indices)
+        capture("start_global_inspiration_indices", global_start_indices)
         capture("eit_data", eit_data)
         capture("pixel_impedance_derivative", pixel_impedance_derivative)
         capture("quarter_index", len(summed_impedance.time) // 4)
-        capture("dFRIC_i", dfric_per_pixel)
+        capture("dFRIC_i", pendelluft_per_pixel)
 
-        pendelluft_mean = np.nanmean(dfric_per_breath)
+        pendelluft_mean = np.nanmean(pendelluft_per_breath)
 
         _check_output(pendelluft_mean, max_value=MAX_MEAN_DFRIC_VALUE)
 
         return _make_result(
             pendelluft_mean,
-            dfric_per_breath,
-            dfric_per_pixel,
-            dfric_per_pixel_per_breath,
-            intervals=summed_breaths.intervals[1:-1],
+            pendelluft_per_breath,
+            pendelluft_per_pixel,
+            pendelluft_per_pixel_per_breath,
+            intervals=global_breaths.intervals[1:-1],
             label="dfric",
             class_name="PendelluftDFRIC",
         )
@@ -490,40 +485,39 @@ def _make_result(
     )
 
 
-def _breathwise_start_indices(
+def _t_start_indices(
     pixel_start_indices: np.ndarray,
-    start_global_inspiration_indices: np.ndarray,
-    percentile: float = 5.0,
-    method: Literal["higher", "lower"] = "lower",
-    clip: Literal["earlier", "later"] = "later",
+    global_start_indices: np.ndarray,
+    *,
+    percentile: float,
+    method: Literal["higher", "lower"],
+    clip: Literal["earlier", "later"],
 ) -> np.ndarray:
-    """Compute per-breath start index from the earliest-starting fraction of pixels.
+    """Compute t_start per breath as a percentile of the pixel start indices.
 
-    Takes the given percentile of per-pixel start indices across the frame, then
-    clips to the global inspiration start so t_start never exceeds the global onset.
+    The percentile is taken over the start indices of all pixels in a breath. When the percentile falls between two
+    pixels, `method="lower"` takes the start of the earlier pixel, and `method="higher"` that of the later pixel.
+
+    The result is then clipped to the start of the global breath. With `clip="later"`, t_start is never later than the
+    global start; with `clip="earlier"`, t_start is never earlier than the global start.
 
     Args:
-        pixel_start_indices (np.ndarray): (n_breaths, rows, cols) pixel start indices.
-        start_global_inspiration_indices (np.ndarray): (n_breaths,) global start indices.
-        percentile (float): Percentile of pixel start indices to use (0-100). Default = 5.0.
-        method (str): which side to land on if there is no exact match
-        clip (str): clip values that are later or earlier that the summed indices
+        pixel_start_indices (np.ndarray): (num_breaths, rows, cols) pixel start indices, NaN where missing.
+        global_start_indices (np.ndarray): (num_breaths,) start indices of the global breaths.
+        percentile (float): percentile of the pixel start indices (0-100).
+        method (str): which pixel start to take when the percentile falls between two pixels.
+        clip (str): whether t_start can't be later ("later") or earlier ("earlier") than the global start.
 
     Returns:
-        np.ndarray: (n_breaths,) per-breath start indices (float, NaN if no active pixels).
+        np.ndarray: (num_breaths,) t_start indices (float, NaN if a breath has no pixel starts).
     """
-    start_indices = np.nanpercentile(
-        pixel_start_indices,
-        percentile,
-        axis=(1, 2),
-        method=method,
-    )
+    t_start_indices = np.nanpercentile(pixel_start_indices, percentile, axis=(1, 2), method=method)
     if clip == "later":
-        return np.clip(start_indices, None, start_global_inspiration_indices)
-    return np.clip(start_indices, start_global_inspiration_indices, None)
+        return np.clip(t_start_indices, None, global_start_indices)
+    return np.clip(t_start_indices, global_start_indices, None)
 
 
-def _check_output(pendelluft_mean: float, max_value: float = MAX_MEAN_PENDELLUFT_VALUE) -> None:
+def _check_output(pendelluft_mean: float, max_value: float = MAX_MEAN_ADLER_VALUE) -> None:
     """Raise a ValueError if the mean pendelluft value is outside the range from 0 to `max_value`."""
     if (pendelluft_mean < MIN_MEAN_PENDELLUFT_VALUE) or (pendelluft_mean > max_value):
         msg = f"The mean pendelluft value ({pendelluft_mean}) is outside of the range of possible values."
