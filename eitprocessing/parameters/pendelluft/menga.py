@@ -25,7 +25,9 @@ class PendelluftMenga:
 
     In comparison to the originally described algorithm, this implementation calculates pendelluft for multiple
     consecutive breaths and averages the results, whereas Menga et al. first average multiple breaths into a single
-    breath, and calculate pendelluft for that breath. Moreover, Menga et al. use the esophageal pressure signal for identification of breaths, whereas this implementation uses BreathDetection on the EIT signal. Providing your own breaths is currently not implemented for this algorithm.
+    breath, and calculate pendelluft for that breath. Moreover, Menga et al. use the esophageal pressure signal for
+    identification of breaths, whereas this implementation uses BreathDetection on the EIT signal. Providing your own
+    breaths is currently not implemented for this algorithm.
 
     In short, the algorithm takes these steps:
 

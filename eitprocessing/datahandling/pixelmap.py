@@ -671,8 +671,8 @@ class PerfusionMap(PixelMap):
 class PendelluftMap(PixelMap):
     """Pixel map representing positive-only pendelluft values.
 
-    Values represent pendelluft magnitude as positive values. There is no distinction between pixels with early inflation
-    and pixels with late inflation. Alternatively, you can use a SignedPendelluftMap for signed data.
+    Values represent pendelluft magnitude as positive values. There is no distinction between pixels with early
+    inflation and pixels with late inflation. Alternatively, you can use a SignedPendelluftMap for signed data.
     """
 
     allow_negative_values: ClassVar[bool] = False
