@@ -5,6 +5,7 @@ import mmap
 import sys
 import warnings
 from functools import partial
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, NamedTuple
 from warnings import catch_warnings
 
@@ -21,8 +22,6 @@ from eitprocessing.datahandling.loading.binreader import BinReader
 from eitprocessing.datahandling.sparsedata import SparseData
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from numpy.typing import NDArray
 
 load_draeger_data = partial(load_eit_data, vendor=Vendor.DRAEGER)
@@ -31,13 +30,13 @@ SAMPLE_FREQUENCY_ESTIMATION_PRECISION = 4
 
 
 def load_from_single_path(  # noqa: PLR0915
-    path: Path,
+    path: PurePath,
     sample_frequency: float | None = None,
     first_frame: int = 0,
     max_frames: int | None = None,
 ) -> dict[str, DataCollection]:
     """Load Dräger EIT data from path."""
-    file_size = path.stat().st_size
+    file_size = Path(path).stat().st_size
 
     frame_size: int
     medibus_fields: list
@@ -51,9 +50,8 @@ def load_from_single_path(  # noqa: PLR0915
             break
     else:
         msg = (
-            f"File size {file_size} of file {path!s} does not match the supported *.bin file formats.\n"
-            "Currently this package does not support loading files containing "
-            "esophageal pressure or other non-standard data. "
+            f"File size {file_size} of file {path!s} does not match the supported *.bin file formats. "
+            "Files exported using SW 1.2 and SW 1.3 are supported.\n"
             "Make sure this is a valid and uncorrupted Dräger data file."
         )
         raise OSError(msg)
@@ -88,7 +86,7 @@ def load_from_single_path(  # noqa: PLR0915
     phases: list[tuple[float, int]] = []
     medibus_data = np.zeros((len(medibus_fields), n_frames), dtype=np.float32)
 
-    with path.open("br") as fo, mmap.mmap(fo.fileno(), length=0, access=mmap.ACCESS_READ) as fh:
+    with Path(path).open("br") as fo, mmap.mmap(fo.fileno(), length=0, access=mmap.ACCESS_READ) as fh:
         fh.seek(first_frame_to_load * frame_size)
         reader = BinReader(fh)
         previous_marker = None
@@ -154,7 +152,7 @@ def load_from_single_path(  # noqa: PLR0915
             unit=None,
             category="minvalue",
             derived_from=[eit_data],
-            time=np.array([t for t, d in phases if d == -1]),
+            time=np.array([time[i] for i, d in phases if d == -1]),
         ),
     )
     sparsedata_collection.add(
@@ -164,15 +162,15 @@ def load_from_single_path(  # noqa: PLR0915
             unit=None,
             category="maxvalue",
             derived_from=[eit_data],
-            time=np.array([t for t, d in phases if d == 1]),
+            time=np.array([time[i] for i, d in phases if d == 1]),
         ),
     )
     if events:
-        time_, events_ = zip(*events, strict=True)
-        time = np.array(time_)
+        event_idxs, events_ = zip(*events, strict=True)
+        event_time = time[list(event_idxs)]
         events = list(events_)
     else:
-        time, events = np.array([]), []
+        event_time, events = np.array([]), []
     sparsedata_collection.add(
         SparseData(
             label="events_(draeger)",
@@ -180,7 +178,7 @@ def load_from_single_path(  # noqa: PLR0915
             unit=None,
             category="event",
             derived_from=[eit_data],
-            time=time,
+            time=event_time,
             values=events,
         ),
     )
@@ -311,12 +309,12 @@ def _read_frame(
     # Therefore, check whether the event marker has changed with
     # respect to the most recent event. If so, create a new event.
     if ((previous_marker is not None) and (event_marker > previous_marker)) or (index == 0 and event_text):
-        events.append((frame_time, Event(event_marker, event_text)))
+        events.append((index, Event(event_marker, event_text)))
     if timing_error:
         warnings.warn("A timing error was encountered during loading.", RuntimeWarning, stacklevel=2)
         # TODO: expand on what timing errors are in some documentation.
     if min_max_flag in (1, -1):
-        phases.append((frame_time, min_max_flag))
+        phases.append((index, min_max_flag))
 
     return event_marker
 

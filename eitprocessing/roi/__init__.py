@@ -4,21 +4,8 @@ This module contains tools for the selection of regions of interest and masking 
 module is `PixelMask`. Any type of region of interest selection results in a `PixelMask` object. A mask can be applied
 to any pixel dataset (EITData, PixelMap) with the same shape.
 
-Several default masks have been predefined. NB: the right side of the patient is to the left side of the EIT image and
-vice versa.
-
-- `VENTRAL_MASK` includes only the first 16 rows;
-- `DORSAL_MASK` includes only the last 16 rows;
-- `ANATOMICAL_RIGHT_MASK` includes only the first 16 columns;
-- `ANATOMICAL_LEFT_MASK` includes only the last 16 columns;
-- `QUADRANT_1_MASK` includes the top right quadrant;
-- `QUADRANT_2_MASK` includes the top left quadrant;
-- `QUADRANT_3_MASK` includes the bottom right quadrant;
-- `QUADRANT_4_MASK` includes the bottom left quadrant;
-- `LAYER_1_MASK` includes only the first 8 rows;
-- `LAYER_2_MASK` includes only the second set of 8 rows;
-- `LAYER_3_MASK` includes only the third set of 8 rows;
-- `LAYER_4_MASK` includes only the last 8 rows.
+Predefined default masks can be created using `get_geometric_mask()`. These masks are based on common anatomical regions
+of interest.
 """
 
 from __future__ import annotations
@@ -28,7 +15,7 @@ import sys
 import warnings
 from dataclasses import InitVar, dataclass, field, replace
 from dataclasses import replace as dataclass_replace
-from typing import TYPE_CHECKING, TypeVar, overload
+from typing import TYPE_CHECKING, Literal, TypeVar, overload
 
 import numpy as np
 from typing_extensions import Self
@@ -41,6 +28,24 @@ if TYPE_CHECKING:
     from eitprocessing.plotting.pixelmap import PixelMapPlotConfig, PixelMapPlotting
 
 T = TypeVar("T", np.ndarray, "EITData", "PixelMap")
+
+# fmt: off
+REGION_LABELS = Literal[
+    "global", "G",
+    "ventral", "V",
+    "dorsal", "D",
+    "anatomical right", "R",
+    "anatomical left", "L",
+    "layer 1", "L1",
+    "layer 2", "L2",
+    "layer 3", "L3",
+    "layer 4", "L4",
+    "quadrant 1", "Q1",
+    "quadrant 2", "Q2",
+    "quadrant 3", "Q3",
+    "quadrant 4", "Q4",
+]
+# fmt: on
 
 
 @dataclass(frozen=True)
@@ -296,7 +301,7 @@ class PixelMask(NotAnArray):  # noqa: PLW1641
         return self.mask.shape == other.mask.shape and np.array_equal(self.mask, other.mask, equal_nan=True)
 
 
-def get_geometric_mask(mask: str, shape: tuple[int, int] = (32, 32)) -> PixelMask:
+def get_geometric_mask(mask: REGION_LABELS, shape: tuple[int, int] = (32, 32)) -> PixelMask:  # noqa: PLR0911
     """Get a geometric mask by name.
 
     Masks can be generated for appropriates shapes, provided by the shape` argument, a tuple of two integers
@@ -306,6 +311,7 @@ def get_geometric_mask(mask: str, shape: tuple[int, int] = (32, 32)) -> PixelMas
     The function accepts both full names (e.g., "layer 1") and abbreviations (e.g., "L1").
 
     The following masks are available:
+    - "global" or "G": all pixels in the EIT image.
     - "ventral" or "V": the first half rows of the EIT image.
     - "dorsal" or "D": the last half rows of the EIT image.
     - "anatomical right" or "R": the first half columns of the EIT image.
@@ -332,23 +338,6 @@ def get_geometric_mask(mask: str, shape: tuple[int, int] = (32, 32)) -> PixelMas
         ValueError: If an unknown mask name is provided.
         ValueError: If the shape is not compatible with the requested mask.
     """
-
-    def _check_dimensions(
-        name: str, shape: tuple[int, int], *, height_divisor: int | None = None, width_divisor: int | None = None
-    ) -> None:
-        total_height, total_width = shape
-        if isinstance(height_divisor, int) and total_height % height_divisor != 0:
-            msg = (
-                f"Shape {shape} is not compatible with a {name} mask. "
-                "The height must be a multiple of {height_divisor}."
-            )
-            raise ValueError(msg)
-        if isinstance(width_divisor, int) and total_width % width_divisor != 0:
-            msg = (
-                f"Shape {shape} is not compatible with a {name} mask. The width must be a multiple of {width_divisor}."
-            )
-            raise ValueError(msg)
-
     total_height, total_width = shape
     n_layers_quadrants = 4
 
@@ -357,6 +346,8 @@ def get_geometric_mask(mask: str, shape: tuple[int, int] = (32, 32)) -> PixelMas
     mask = re.sub(r"^L([1-4]{1})$", r"layer \1", mask)
 
     match mask.split(" "):
+        case ["global"] | ["G"]:
+            return PixelMask(np.ones(shape), label="global")
         case ["ventral"] | ["V"]:
             _check_dimensions("ventral", shape, height_divisor=2)
             height = total_height // 2
@@ -387,7 +378,7 @@ def get_geometric_mask(mask: str, shape: tuple[int, int] = (32, 32)) -> PixelMas
 
         case ["layer", num_str] if num_str.isdigit() and 1 <= int(num_str) <= n_layers_quadrants:
             num = int(num_str)
-            _check_dimensions("layer", shape, height_divisor=4)
+            _check_dimensions("layer", shape, height_divisor=n_layers_quadrants)
             height = total_height // n_layers_quadrants
             return PixelMask(
                 np.concatenate(
@@ -411,3 +402,17 @@ def get_geometric_mask(mask: str, shape: tuple[int, int] = (32, 32)) -> PixelMas
         case _:
             msg = f"Unknown mask name: {mask}."
             raise ValueError(msg)
+
+
+def _check_dimensions(
+    name: str, shape: tuple[int, int], *, height_divisor: int | None = None, width_divisor: int | None = None
+) -> None:
+    total_height, total_width = shape
+    if isinstance(height_divisor, int) and total_height % height_divisor != 0:
+        msg = (
+            f"Shape {shape} is not compatible with a {name} mask. The height must be a multiple of {{height_divisor}}."
+        )
+        raise ValueError(msg)
+    if isinstance(width_divisor, int) and total_width % width_divisor != 0:
+        msg = f"Shape {shape} is not compatible with a {name} mask. The width must be a multiple of {width_divisor}."
+        raise ValueError(msg)
