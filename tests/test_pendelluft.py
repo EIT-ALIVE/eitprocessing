@@ -9,13 +9,12 @@ from numpy import typing as npt
 from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
-from eitprocessing.parameters.pendelluft import adler, cornejo, menga, sang
+from eitprocessing.parameters.pendelluft import adler, cornejo, sang_menga
 from eitprocessing.parameters.pendelluft._shared import PendelluftResult, _check_output
 from eitprocessing.parameters.pendelluft.adler import PendelluftAdler, PendelluftDFRIC
 from eitprocessing.parameters.pendelluft.coppadoro import PendelluftCoppadoro
 from eitprocessing.parameters.pendelluft.cornejo import PendelluftCornejo
-from eitprocessing.parameters.pendelluft.menga import PendelluftMenga
-from eitprocessing.parameters.pendelluft.sang import PendelluftSang
+from eitprocessing.parameters.pendelluft.sang_menga import PendelluftMenga, PendelluftSang
 from eitprocessing.roi import get_geometric_mask
 
 MINUTE: Final = 60
@@ -134,9 +133,9 @@ def _test_result_consistency(result: PendelluftResult, input_shape: tuple[int, i
             cornejo.MIN_MEAN_PENDELLUFT_VALUE, cornejo.MAX_MEAN_PENDELLUFT_VALUE, (-1.0, 0.0), (-1.1, 0.1), id="cornejo"
         ),
         pytest.param(
-            menga.MIN_MEAN_PENDELLUFT_VALUE, menga.MAX_MEAN_PENDELLUFT_VALUE, (0.0, 1.0), (-0.1, 1.1), id="menga"
+            sang_menga.MIN_MEAN_PENDELLUFT_VALUE, sang_menga.MAX_MEAN_MENGA_VALUE, (0.0, 1.0), (-0.1, 1.1), id="menga"
         ),
-        pytest.param(sang.MIN_MEAN_PENDELLUFT_VALUE, None, (0.0, 1.1), (-0.1,), id="sang"),
+        pytest.param(sang_menga.MIN_MEAN_PENDELLUFT_VALUE, None, (0.0, 1.1), (-0.1,), id="sang"),
     ],
 )
 def test_mean_value_range(

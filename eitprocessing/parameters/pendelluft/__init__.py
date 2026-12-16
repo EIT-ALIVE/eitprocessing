@@ -20,8 +20,7 @@ from eitprocessing.parameters.pendelluft._shared import PendelluftResult
 from eitprocessing.parameters.pendelluft.adler import PendelluftAdler, PendelluftDFRIC
 from eitprocessing.parameters.pendelluft.coppadoro import PendelluftCoppadoro
 from eitprocessing.parameters.pendelluft.cornejo import PendelluftCornejo
-from eitprocessing.parameters.pendelluft.menga import PendelluftMenga
-from eitprocessing.parameters.pendelluft.sang import PendelluftSang
+from eitprocessing.parameters.pendelluft.sang_menga import PendelluftMenga, PendelluftSang
 
 __all__ = [
     "PendelluftAdler",
