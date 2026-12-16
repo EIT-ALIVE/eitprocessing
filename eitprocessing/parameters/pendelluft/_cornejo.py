@@ -6,8 +6,12 @@ from numpy import typing as npt
 
 from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.features.breath_detection import BreathDetection
-from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output, _make_result
+from eitprocessing.parameters.pendelluft._shared import (
+    PendelluftResult,
+    _check_number_of_breaths,
+    _check_output,
+    _make_result,
+)
 from eitprocessing.roi import REGION_LABELS, PixelMask, get_geometric_mask
 
 MIN_MEAN_PENDELLUFT_VALUE = -1.0

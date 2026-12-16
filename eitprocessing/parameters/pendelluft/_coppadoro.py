@@ -9,8 +9,7 @@ from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.datahandling.pixelmap import SignedPendelluftMap
 from eitprocessing.features.breath_detection import BreathDetection
-from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _make_result
+from eitprocessing.parameters.pendelluft._shared import PendelluftResult, _check_number_of_breaths, _make_result
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 from eitprocessing.roi import get_geometric_mask
 

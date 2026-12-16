@@ -6,8 +6,12 @@ from eitprocessing.datahandling.eitdata import EITData
 from eitprocessing.datahandling.intervaldata import IntervalData
 from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
-from eitprocessing.parameters.pendelluft import PendelluftResult
-from eitprocessing.parameters.pendelluft._shared import _check_number_of_breaths, _check_output, _make_result
+from eitprocessing.parameters.pendelluft._shared import (
+    PendelluftResult,
+    _check_number_of_breaths,
+    _check_output,
+    _make_result,
+)
 from eitprocessing.parameters.tidal_impedance_variation import TIV
 
 MIN_MEAN_PENDELLUFT_VALUE = 0.0
