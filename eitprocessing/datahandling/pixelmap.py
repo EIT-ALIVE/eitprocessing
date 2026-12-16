@@ -8,8 +8,8 @@ consists of:
 - ODCLMap: Specialized map for Overdistention and Collapse (ODCL) analysis.
 - DifferenceMap: Specialized map for visualizing differences between pixel maps.
 - PerfusionMap: Specialized map for perfusion analysis.
-- PendelluftMap: Specialized map for positive-only pendelluft values (severity, no direction).
-- SignedPendelluftMap: Specialized map for signed pendelluft values (severity and direction/phase).
+- PendelluftMap: Specialized map for positive-only pendelluft values (magnitude, no direction).
+- SignedPendelluftMap: Specialized map for signed pendelluft values (magnitude and direction/phase).
 
 Plotting configurations for each map are managed via a class inheriting from `PixelMapPlotConfig`, which allows for
 flexible configuration of colormap, normalization, colorbar, and other display options. These can be customized per map
@@ -671,7 +671,7 @@ class PerfusionMap(PixelMap):
 class PendelluftMap(PixelMap):
     """Pixel map representing positive-only pendelluft values.
 
-    Values represent pendelluft severity as positive values. There is no distinction between pixels with early inflation
+    Values represent pendelluft magnitude as positive values. There is no distinction between pixels with early inflation
     and pixels with late inflation. Alternatively, you can use a SignedPendelluftMap for signed data.
     """
 
@@ -682,7 +682,7 @@ class PendelluftMap(PixelMap):
 class SignedPendelluftMap(PixelMap):
     """Pixel map representing pendelluft values as signed values.
 
-    Values represent pendelluft severity. Negative values indicate pixels that have early inflation (before the global
+    Values represent pendelluft magnitude. Negative values indicate pixels that have early inflation (before the global
     inflation starts), while positive values indicate pixels that have late inflation (after the global inflation
     starts).
     """
