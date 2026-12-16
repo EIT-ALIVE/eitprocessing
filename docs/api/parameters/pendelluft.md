@@ -4,6 +4,7 @@
         - PendelluftAdler
         - PendelluftCoppadoro
         - PendelluftCornejo
+        - PendelluftDFRIC
         - PendelluftMenga
         - PendelluftSang
         - PendelluftResult

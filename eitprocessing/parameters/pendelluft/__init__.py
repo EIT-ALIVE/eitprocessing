@@ -13,7 +13,7 @@ The module returns results in the same structured format (`PendelluftResult`) fo
 """
 
 from eitprocessing.parameters.pendelluft._shared import PendelluftResult
-from eitprocessing.parameters.pendelluft.adler import PendelluftAdler
+from eitprocessing.parameters.pendelluft.adler import PendelluftAdler, PendelluftDFRIC
 from eitprocessing.parameters.pendelluft.coppadoro import PendelluftCoppadoro
 from eitprocessing.parameters.pendelluft.cornejo import PendelluftCornejo
 from eitprocessing.parameters.pendelluft.menga import PendelluftMenga
@@ -23,6 +23,7 @@ __all__ = [
     "PendelluftAdler",
     "PendelluftCoppadoro",
     "PendelluftCornejo",
+    "PendelluftDFRIC",
     "PendelluftMenga",
     "PendelluftResult",
     "PendelluftSang",

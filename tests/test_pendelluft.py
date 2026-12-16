@@ -12,7 +12,7 @@ from eitprocessing.features.breath_detection import BreathDetection
 from eitprocessing.features.pixel_breath import PixelBreath
 from eitprocessing.parameters.pendelluft import adler, cornejo, menga, sang
 from eitprocessing.parameters.pendelluft._shared import PendelluftResult
-from eitprocessing.parameters.pendelluft.adler import PendelluftAdler
+from eitprocessing.parameters.pendelluft.adler import PendelluftAdler, PendelluftDFRIC
 from eitprocessing.parameters.pendelluft.coppadoro import PendelluftCoppadoro
 from eitprocessing.parameters.pendelluft.cornejo import PendelluftCornejo
 from eitprocessing.parameters.pendelluft.menga import PendelluftMenga
@@ -20,7 +20,14 @@ from eitprocessing.parameters.pendelluft.sang import PendelluftSang
 from eitprocessing.roi import get_geometric_mask
 
 MINUTE: Final = 60
-ALL_METHODS: Final = [PendelluftAdler, PendelluftCoppadoro, PendelluftCornejo, PendelluftMenga, PendelluftSang]
+ALL_METHODS: Final = [
+    PendelluftAdler,
+    PendelluftCoppadoro,
+    PendelluftCornejo,
+    PendelluftDFRIC,
+    PendelluftMenga,
+    PendelluftSang,
+]
 
 
 @pytest.fixture
@@ -76,6 +83,15 @@ def test_adler(simple_signal: EITData):
     assert np.all(np.diff(pd_adler.mean_map.values, axis=0) <= 0)
     assert np.all(np.diff(pd_adler.mean_map.values, axis=1) <= 0)
     _test_result_consistency(pd_adler, simple_signal.pixel_impedance.shape[1:])
+
+
+def test_dfric(simple_signal: EITData):
+    # Pixels with a larger time shift start inflating earlier, and have more early inflation
+    pd_dfric = PendelluftDFRIC().apply(simple_signal)
+    assert np.all(np.diff(pd_dfric.mean_map.values, axis=0) >= 0)
+    assert np.all(np.diff(pd_dfric.mean_map.values, axis=1) >= 0)
+    assert pd_dfric.mean_map.values[-1, -1] > pd_dfric.mean_map.values[0, 0]
+    _test_result_consistency(pd_dfric, simple_signal.pixel_impedance.shape[1:])
 
 
 def test_menga(simple_signal: EITData):
@@ -159,6 +175,57 @@ def test_adler_total_value(signal_factory: Callable[..., EITData], percentile: f
     assert result.mean_value == pytest.approx(decrease.sum() / (decrease + increase).sum(), abs=1e-3)
 
 
+def test_dfric_range():
+    adler._check_dfric_output(0.0)
+    adler._check_dfric_output(1.0)
+    for mean_value in (-0.1, 1.1):
+        with pytest.raises(ValueError, match="outside of the range of possible values"):
+            adler._check_dfric_output(mean_value)
+
+
+@pytest.mark.parametrize("percentile", [0, 50, 100])
+def test_dfric_values(signal_factory: Callable[..., EITData], percentile: float):
+    frequency = 10 / MINUTE
+    time_shift = np.array([[-0.75], [-0.25], [0.25], [0.75]])
+    signal = signal_factory(60, frequency, time_shift, sample_frequency=20)
+
+    # t_start is the latest pixel start at percentile 100 and the third pixel start at percentile 50 (method "higher").
+    # At percentile 0, the earliest pixel start (-0.75) is clipped to the global start.
+    pixel_start = -time_shift
+    t_start = {0: 0.0, 50: 0.25, 100: 0.75}[percentile]
+
+    # Every pixel increases by 2 during inspiration; early inflation is the increase from the pixel start until t_start
+    phase = 2 * np.pi * frequency * (t_start - pixel_start)
+    early = np.where(phase > 0, 1 - np.cos(phase), 0)
+
+    result = PendelluftDFRIC(late_pendelluft_percentile=percentile).apply(signal)
+    assert result.mean_value == pytest.approx(early.sum() / (2 * early.size), abs=1e-3)
+    np.testing.assert_allclose(result.mean_map.values, early / 2, atol=1e-3)
+    for breath_map in result.breath_maps.values:
+        np.testing.assert_allclose(breath_map.values, early / 2, atol=1e-3)
+
+
+def test_dfric_is_time_reversed_adler(signal_factory: Callable[..., EITData]):
+    # Flipping a cosine in time is the same as negating its time shift. The shifts are not symmetrical around 0, so the
+    # flipped signal differs from the original.
+    frequency = 10 / MINUTE
+    time_shift = np.arange(-1.0, 0.55, 0.05)[:, None]
+    signal = signal_factory(60, frequency, time_shift, sample_frequency=20)
+    flipped = signal_factory(60, frequency, -time_shift, sample_frequency=20)
+
+    adler_result = PendelluftAdler().apply(signal)
+    dfric_result = PendelluftDFRIC().apply(flipped)
+    assert adler_result.mean_value != pytest.approx(PendelluftAdler().apply(flipped).mean_value)
+
+    # In time, Adler's deflation before the start of a pixel (D) mirrors dFRIC's early inflation. Adler divides D by D
+    # plus the inflation (A), while dFRIC divides D by A only: dFRIC = D / A = sFRIC / (1 - sFRIC).
+    def sfric_to_dfric(sfric: npt.ArrayLike) -> npt.ArrayLike:
+        return sfric / (1 - sfric)
+
+    assert dfric_result.mean_value == pytest.approx(sfric_to_dfric(adler_result.mean_value), abs=1e-3)
+    np.testing.assert_allclose(dfric_result.mean_map.values, sfric_to_dfric(adler_result.mean_map.values), atol=1e-3)
+
+
 def test_coppadoro_signed_values(signal_factory: Callable[..., EITData]):
     frequency = 10 / MINUTE
     time_shift = np.array([[-0.75], [-0.25], [0.25], [0.75]])
@@ -183,9 +250,19 @@ def test_mean_map_is_mean_of_breath_maps(signal_factory: Callable[..., EITData],
     np.testing.assert_allclose(result.mean_map.values, expected)
 
 
+@pytest.mark.parametrize("method", [PendelluftAdler, PendelluftDFRIC])
+def test_mean_map_is_not_mean_of_breath_maps(signal_factory: Callable[..., EITData], method: type):
+    # The mean map is the ratio of the averaged components, not the average of the ratios per breath
+    signal = signal_factory(60, 11 / MINUTE, [[-1.0], [-0.5], [0.5], [1.0]], sample_frequency=2)
+    result = method().apply(signal)
+
+    mean_of_breath_maps = np.mean([map_.values for map_ in result.breath_maps.values], axis=0)
+    assert not np.allclose(result.mean_map.values, mean_of_breath_maps)
+
+
 @pytest.mark.parametrize(
     ("method", "n_excluded"),
-    [(PendelluftAdler, 2), (PendelluftCoppadoro, 1), (PendelluftMenga, 2), (PendelluftSang, 2)],
+    [(PendelluftAdler, 2), (PendelluftCoppadoro, 1), (PendelluftDFRIC, 2), (PendelluftMenga, 2), (PendelluftSang, 2)],
 )
 def test_excluded_breaths(simple_signal: EITData, method: type, n_excluded: int):
     breaths = BreathDetection().find_breaths(simple_signal.get_summed_impedance())
@@ -213,25 +290,26 @@ def test_provided_breaths_not_implemented(simple_signal: EITData, method: type, 
         method().apply(simple_signal, **{argument: breaths})
 
 
-def test_adler_provided_breaths(simple_signal: EITData):
+@pytest.mark.parametrize("method", [PendelluftAdler, PendelluftDFRIC])
+def test_provided_breaths(simple_signal: EITData, method: type):
     summed_impedance = simple_signal.get_summed_impedance()
     breaths = BreathDetection().find_breaths(summed_impedance)
     pixel_breaths = PixelBreath(phase_correction_mode="phase shift").find_pixel_breaths(simple_signal, summed_impedance)
 
-    expected = PendelluftAdler().apply(simple_signal)
+    expected = method().apply(simple_signal)
     for kwargs in (
         {"breaths": breaths},
         {"pixel_breaths": pixel_breaths},
         {"breaths": breaths, "pixel_breaths": pixel_breaths},
     ):
-        result = PendelluftAdler().apply(simple_signal, **kwargs)
+        result = method().apply(simple_signal, **kwargs)
         np.testing.assert_allclose(result.breath_values.values, expected.breath_values.values)
         assert result.breath_values.intervals == expected.breath_values.intervals
 
     with pytest.raises(ValueError, match="do not match"):
-        PendelluftAdler().apply(simple_signal, breaths=breaths[1:])
+        method().apply(simple_signal, breaths=breaths[1:])
     with pytest.raises(ValueError, match="do not match"):
-        PendelluftAdler().apply(simple_signal, breaths=breaths[1:], pixel_breaths=pixel_breaths)
+        method().apply(simple_signal, breaths=breaths[1:], pixel_breaths=pixel_breaths)
 
 
 def test_cornejo_range():
