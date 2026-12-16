@@ -25,7 +25,7 @@ class PendelluftMenga:
 
     In comparison to the originally described algorithm, this implementation calculates pendelluft for multiple
     consecutive breaths and averages the results, whereas Menga et al. first average multiple breaths into a single
-    breath, and calculate pendelluft for that breath.
+    breath, and calculate pendelluft for that breath. Moreover, Menga et al. use the esophageal pressure signal for identification of breaths, whereas this implementation uses BreathDetection on the EIT signal. Providing your own breaths is currently not implemented for this algorithm.
 
     In short, the algorithm takes these steps:
 
@@ -91,7 +91,7 @@ class PendelluftMenga:
         tiv_i_n = tiv_i_n.values
 
         # Calculate amplitude_i_n = impedance difference on pixel i at breath n
-        #          between regional exp time point and regional insp time point
+        #          between pixel start and end of inspiration.
         amplitude_i_n = TIV(pixel_breath=PixelBreath(phase_correction_mode="phase shift")).compute_pixel_parameter(
             eit_data,
             summed_impedance,
@@ -126,7 +126,7 @@ class PendelluftMenga:
             mean_value=pendelluft_mean,
             breath_values=IntervalData(
                 label="pendelluft_menga_values",
-                name="Pendelluft values as determined by PendelluftMenga",
+                name="Pendelluft values per breath as determined by PendelluftMenga",
                 unit="",
                 category="pendelluft",
                 intervals=breaths.intervals[1:-1],
@@ -135,7 +135,7 @@ class PendelluftMenga:
             mean_map=PendelluftMap(pendelluft_i),
             breath_maps=IntervalData(
                 label="pendelluft_menga_maps",
-                name="Pendelluft maps as determined by PendelluftMenga",
+                name="Pendelluft pixel maps as determined by PendelluftMenga",
                 unit="",
                 category="pendelluft",
                 intervals=breaths.intervals[1:-1],

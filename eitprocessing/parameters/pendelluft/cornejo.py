@@ -47,7 +47,7 @@ class PendelluftCornejo:
     the dependent region by, on average, 20% of the normalized tidal volume during inspiration. Values range from -1 to
     0.
 
-    This method does not calculate pendelluft per pixel, so the result has no maps.
+    This method does not calculate pendelluft per pixel, so the result has no pixel maps.
 
     There is no end of inspiration before the first breath, and no start of inspiration after the last breath, so the
     first and last breath are left out of the results.
@@ -72,7 +72,7 @@ class PendelluftCornejo:
           eit_data (EITData): data to calculate the pendelluft values in.
 
         Returns:
-          PendelluftResult object, without maps.
+          PendelluftResult object, without pixel maps.
 
         Raises:
           ValueError: if there are fewer than 3 breaths.
@@ -129,7 +129,7 @@ class PendelluftCornejo:
             mean_value=mean_pendelluft_value,
             breath_values=IntervalData(
                 label="pendelluft_cornejo_values",
-                name="Pendelluft values as determined by PendelluftCornejo",
+                name="Pendelluft values per breath as determined by PendelluftCornejo",
                 unit="",
                 category="pendelluft",
                 intervals=breaths.intervals[1:-1],

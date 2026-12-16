@@ -58,7 +58,7 @@ class PendelluftCoppadoro:
         self,
         eit_data: EITData,
     ) -> PendelluftResult:
-        """Calculate the pendelluft following Coppadoro et al.
+        """Calculate pendelluft following Coppadoro et al.
 
         Args:
           eit_data (EITData): data to calculate the pendelluft values in.
@@ -107,7 +107,7 @@ class PendelluftCoppadoro:
             mean_value=mean_pendelluft_value,
             breath_values=IntervalData(
                 label="pendelluft_coppadoro_values",
-                name="Pendelluft values as determined by PendelluftCoppadoro",
+                name="Pendelluft values per breath as determined by PendelluftCoppadoro",
                 unit="",
                 category="pendelluft",
                 intervals=valid_breaths.intervals,
@@ -115,7 +115,7 @@ class PendelluftCoppadoro:
             ),
             breath_maps=IntervalData(
                 label="pendelluft_coppadoro_maps",
-                name="Pendelluft maps as determined by PendelluftCoppadoro",
+                name="Pendelluft pixel maps as determined by PendelluftCoppadoro",
                 unit="",
                 category="pendelluft",
                 intervals=valid_breaths.intervals,

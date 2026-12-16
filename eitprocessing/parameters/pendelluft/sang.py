@@ -87,7 +87,7 @@ class PendelluftSang:
         tiv_i_n = tiv_i_n.values
 
         # Calculate amplitude_i_n = impedance difference on pixel i at breath n
-        #          between regional exp time point and regional insp time point
+        #          between pixel start and end of inspiration.
         amplitude_i_n = TIV(pixel_breath=PixelBreath(phase_correction_mode="phase shift")).compute_pixel_parameter(
             eit_data,
             summed_impedance,
@@ -122,7 +122,7 @@ class PendelluftSang:
             mean_value=pendelluft_mean,
             breath_values=IntervalData(
                 label="pendelluft_sang_values",
-                name="Pendelluft values as determined by PendelluftSang",
+                name="Pendelluft values per breath as determined by PendelluftSang",
                 unit="",
                 category="pendelluft",
                 intervals=breaths.intervals[1:-1],
@@ -131,7 +131,7 @@ class PendelluftSang:
             mean_map=PendelluftMap(pendelluft_i),
             breath_maps=IntervalData(
                 label="pendelluft_sang_maps",
-                name="Pendelluft maps as determined by PendelluftSang",
+                name="Pendelluft pixel maps as determined by PendelluftSang",
                 unit="",
                 category="pendelluft",
                 intervals=breaths.intervals[1:-1],
